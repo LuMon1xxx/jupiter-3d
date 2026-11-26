@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ЮПИТЕР — 3D Орбитальный атлас</title>
+  <link rel="stylesheet" href="css/fonts.css">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/deck.css">
+</head>
+<body>
+
+<canvas id="world3d"></canvas>
+<div class="hud-scrim scrim-none" id="hud-scrim"></div>
+<div class="intro-overlay" id="intro-overlay">
+  <div class="intro-flash" id="intro-flash"></div>
+  <div class="intro-planet-title" id="intro-planet-title"></div>
+  <div class="intro-start-hint" id="intro-start-hint">ПРОБЕЛ — ЗАПУСТИТЬ</div>
+</div>
+
+<div class="hud-stage">
+
+  <!-- 01. ТИТУЛ: только горизонт Юпитера и объёмные буквы ЮПИТЕР -->
+  <section class="hud-scene" id="hud-1"></section>
+
+  <!-- 02. РАЗМЕР, МАССА И ВЕС (2 шага) -->
+  <section class="hud-scene" id="hud-2">
+    <div class="col-right">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:2vmin;flex-wrap:wrap;">
+        <p class="kicker">Физические свойства</p>
+        <div class="cinema-tabs" data-interactive="1">
+          <button type="button" class="cinema-tab is-active" data-s02-step="0">Размер</button>
+          <button type="button" class="cinema-tab" data-s02-step="1">Масса и вес</button>
+        </div>
+      </div>
+
+      <div id="s02-pane-size" style="display:flex;flex-direction:column;gap:2.2vmin;">
+        <h1 class="headline">Больше всех остальных вместе</h1>
+        <div class="giant-num">1 321</div>
+        <p class="lead">Земля поместится внутри объёма Юпитера</p>
+        <div class="hairline"></div>
+        <p class="body-copy"><span class="mono" style="color:var(--ice);">71 492 км</span> — радиус экватора (<span class="mono">11,2 R⊕</span>)</p>
+        <p class="body-copy"><span class="mono" style="color:var(--accent);">317,8 M⊕</span> — масса планеты (<span class="mono">1,898 × 10²⁷ кг</span>)</p>
+      </div>
+
+      <div id="s02-pane-mass" style="display:none;flex-direction:column;gap:2.2vmin;">
+        <h1 class="headline">Тяжелее всех 7 остальных планет</h1>
+        <div class="giant-num">2,5×</div>
+        <p class="lead">Юпитер забирает 71% всей планетной массы</p>
+        <div class="hairline"></div>
+        <div data-interactive="1" style="display:flex;flex-direction:column;gap:1vmin;">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;">
+            <span class="body-copy">Твоя масса на Земле</span>
+            <span class="mono" style="font-size:clamp(18px,2.4vmin,24px);color:var(--ice);" id="s02-weight-earth">65 кг</span>
+          </div>
+          <input type="range" class="cinema-range is-ice" id="s02-weight-range" min="35" max="120" value="65">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;">
+            <span class="muted-copy">Вес на Юпитере (<span class="mono">24,79 м/с²</span>)</span>
+            <span class="mono" style="font-size:clamp(24px,3.6vmin,38px);color:var(--accent);" id="s02-weight-jup">164 кг</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 03. ОРБИТА 5,20 А.Е. И БЫСТРЕЙШИЕ СУТКИ -->
+  <section class="hud-scene" id="hud-3">
+    <div class="col-right">
+      <p class="kicker">Расстояние до Солнца и вращение</p>
+      <h1 class="headline">5,20 а.е. и самые быстрые сутки</h1>
+      <div class="giant-num" style="font-size:clamp(54px,11vmin,126px);">9ч 55м</div>
+      <div class="hairline"></div>
+      <p class="body-copy"><span class="mono" style="color:var(--ice);">778,5 млн км</span> от Солнца — солнечный свет летит <span class="mono">43,3 мин</span> против <span class="mono">8,3 мин</span> до Земли.</p>
+      <p class="body-copy">Оборот вокруг Солнца занимает <span class="mono" style="color:var(--accent);">11,86 земных лет</span>, но вокруг оси Юпитер крутится в <span class="mono">2,42×</span> быстрее Земли.</p>
+      <p class="muted-copy">Уточнение «Юноны» (2026): из-за быстрого вращения он на 8 км уже у экватора и на 24 км площе у полюсов, чем считали с 1970-х.</p>
+    </div>
+  </section>
+
+  <!-- 04. МАГНИТНОЕ ПОЛЕ (2 шага) -->
+  <section class="hud-scene" id="hud-4">
+    <div class="col-right">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:2vmin;flex-wrap:wrap;">
+        <p class="kicker">Магнитное поле</p>
+        <div class="cinema-tabs" data-interactive="1">
+          <button type="button" class="cinema-tab is-ice is-active" data-s04-step="0">Магнитосфера</button>
+          <button type="button" class="cinema-tab is-ice" data-s04-step="1">Вид с Земли</button>
+        </div>
+      </div>
+
+      <div id="s04-pane-0" style="display:flex;flex-direction:column;gap:2.2vmin;">
+        <div class="giant-num" style="color:var(--ice);font-size:clamp(52px,10.5vmin,118px);">20 000×</div>
+        <h2 class="lead">сильнее дипольного момента Земли</h2>
+        <div class="hairline"></div>
+        <p class="body-copy">Магнитный хвост тянется до орбиты Сатурна — дальше <span class="mono" style="color:var(--ice);">650 млн км</span>. А плазменный тор вулканов Ио питает вечные полярные сияния.</p>
+      </div>
+
+      <div id="s04-pane-1" style="display:none;flex-direction:column;gap:2.2vmin;">
+        <div class="giant-num" style="color:var(--ice);font-size:clamp(50px,10vmin,110px);">2–3 Луны</div>
+        <h2 class="lead">размер магнитосферы на нашем небе</h2>
+        <div class="hairline"></div>
+        <p class="body-copy">Если бы магнитное поле Юпитера светилось в видимом свете, то с Земли она была бы в 2–3 раза шире полной Луны.</p>
+        <p class="muted-copy">Крупнейшая непрерывная структура Солнечной системы после гелиосферы Солнца.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 05. ХИМИЯ И ПОРОГ ЗВЕЗДЫ (2 шага) -->
+  <section class="hud-scene" id="hud-5">
+    <div class="col-right">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:2vmin;flex-wrap:wrap;">
+        <p class="kicker">Химический состав</p>
+        <div class="cinema-tabs" data-interactive="1">
+          <button type="button" class="cinema-tab is-ice is-active" data-s05-chem="volume">По объёму</button>
+          <button type="button" class="cinema-tab is-ice" data-s05-chem="mass">По массе</button>
+        </div>
+      </div>
+
+      <h1 class="headline" style="font-size:clamp(26px,4.2vmin,48px);">Хотел стать звездой — но не получилось</h1>
+      <div id="s05-bars" style="display:flex;flex-direction:column;gap:1.8vmin;"></div>
+      <p class="muted-copy" id="s05-explain"></p>
+
+      <div id="s05-star-pane" style="display:none;flex-direction:column;gap:1.2vmin;border-top:var(--hair) solid var(--line);padding-top:1.6vmin;">
+        <div class="cinema-tabs" data-interactive="1">
+          <button type="button" class="cinema-tab is-active" data-s05-star="0">1× Юпитер</button>
+          <button type="button" class="cinema-tab" data-s05-star="1">13× Карлик</button>
+          <button type="button" class="cinema-tab" data-s05-star="2">80× Звезда</button>
+        </div>
+        <span class="mono" style="font-size:15px;color:var(--ice);" id="s05-star-tag"></span>
+        <strong class="lead" id="s05-star-title"></strong>
+        <p class="muted-copy" id="s05-star-desc"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 06. 3D-РАЗРЕЗ И ПОГРУЖЕНИЕ (5 шагов) -->
+  <section class="hud-scene" id="hud-6" style="justify-content:space-between;">
+    <div>
+      <p class="kicker">Атмосфера, давление и 3D-разрез недр</p>
+      <h1 class="headline" style="font-size:clamp(28px,4.4vmin,52px);">От 1 бара до 70 млн атмосфер</h1>
+    </div>
+
+    <div class="cutaway-callout" id="s06-3d-callout">
+      <span class="callout-text" id="s06-callout-text">1 БАР · 0 КМ</span>
+      <span class="callout-line"></span>
+      <span class="callout-dot"></span>
+    </div>
+
+    <div class="col-right" style="height:auto;justify-content:center;">
+      <div class="giant-num" id="s06-depth-out" style="color:var(--fg);font-size:clamp(50px,10vmin,116px);">0 км</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:2.5vmin;">
+        <div>
+          <div class="muted-copy">Давление</div>
+          <div class="mono" style="font-size:clamp(20px,3.1vmin,32px);color:var(--accent);" id="s06-press-out">1 бар</div>
+        </div>
+        <div>
+          <div class="muted-copy">Температура</div>
+          <div class="mono" style="font-size:clamp(20px,3.1vmin,32px);color:var(--ice);" id="s06-temp-out">−145 °C</div>
+        </div>
+      </div>
+      <div class="hairline"></div>
+      <div class="mono" style="font-size:15px;letter-spacing:0.08em;text-transform:uppercase;" id="s06-layer-badge"></div>
+      <h2 class="lead" id="s06-layer-title"></h2>
+      <div class="mono" style="font-size:15px;color:var(--ice);" id="s06-phase-out"></div>
+      <p class="body-copy" id="s06-layer-desc"></p>
+    </div>
+
+    <div data-interactive="1" style="display:flex;flex-direction:column;gap:0.4vmin;width:100%;">
+      <input type="range" class="cinema-range" id="s06-depth-range" min="0" max="1000" value="0">
+      <div style="display:flex;justify-content:space-between;gap:1vmin;flex-wrap:wrap;">
+        <button type="button" class="cinema-tab is-active" data-s06-step="0">1 бар (0 км)</button>
+        <button type="button" class="cinema-tab" data-s06-step="1">Зонд «Галилео» (150 км)</button>
+        <button type="button" class="cinema-tab" data-s06-step="2">Жидкий H₂</button>
+        <button type="button" class="cinema-tab" data-s06-step="3">Металлический H</button>
+        <button type="button" class="cinema-tab" data-s06-step="4">Размытое ядро</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 07. 115 СПУТНИКОВ -->
+  <section class="hud-scene" id="hud-7">
+    <div class="col-right">
+      <p class="kicker">Спутники Юпитера · Реестр МАС 2026</p>
+      <div style="display:flex;align-items:baseline;gap:2.4vmin;">
+        <span class="giant-num" style="font-size:clamp(64px,13vmin,150px);">115</span>
+        <span class="lead">подтверждённых лун</span>
+      </div>
+      <div id="s07-groups"></div>
+      <p class="muted-copy">В старых учебниках пишут 67 или 79 — новейшие телескопы каждый год находят новые обломки. А слабые пылевые кольца открыл ещё «Вояджер-1» в 1979 г.</p>
+    </div>
+  </section>
+
+  <!-- 08. ГАЛИЛЕЕВЫ ЛУНЫ: 3D-ПОЛЁТ (4 шага) -->
+  <section class="hud-scene" id="hud-8">
+    <div class="col-right">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:2vmin;flex-wrap:wrap;">
+        <p class="kicker">Галилеевы миры · Резонанс 1:2:4</p>
+        <div class="cinema-tabs" style="gap:1.8vmin;" data-interactive="1">
+          <button type="button" class="cinema-tab" data-s08-speed="0">пауза</button>
+          <button type="button" class="cinema-tab is-active" data-s08-speed="1">1×</button>
+          <button type="button" class="cinema-tab" data-s08-speed="4">4×</button>
+        </div>
+      </div>
+
+      <div class="cinema-tabs" data-interactive="1">
+        <button type="button" class="cinema-tab is-active" data-moon="0">Ио</button>
+        <button type="button" class="cinema-tab" data-moon="1">Европа</button>
+        <button type="button" class="cinema-tab" data-moon="2">Ганимед</button>
+        <button type="button" class="cinema-tab" data-moon="3">Каллисто</button>
+      </div>
+
+      <h1 class="headline" id="s08-moon-name" style="font-size:clamp(38px,7vmin,78px);">Ио</h1>
+      <p class="lead" id="s08-moon-tag"></p>
+      <p class="mono" style="font-size:16px;color:var(--ice);margin:0;">
+        Диаметр: <span id="s08-moon-diam"></span> &nbsp;·&nbsp; Оборот: <span id="s08-moon-period"></span>
+      </p>
+      <div class="hairline"></div>
+      <ul id="s08-moon-facts" style="margin:0;padding-left:2.4vmin;display:flex;flex-direction:column;gap:1.2vmin;font-size:clamp(16px,2.2vmin,21px);line-height:1.44;text-shadow:0 2px 12px rgba(0,0,0,0.9);"></ul>
+    </div>
+  </section>
+
+  <!-- 09. 11 ЭКСПЕДИЦИЙ (1973–2031) -->
+  <section class="hud-scene" id="hud-9" style="justify-content:space-between;">
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:3vmin;flex-wrap:wrap;">
+      <div>
+        <p class="kicker">Исследование планеты людьми</p>
+        <h1 class="headline">11 экспедиций: 1973–2031</h1>
+      </div>
+      <div class="cinema-tabs" data-interactive="1">
+        <button type="button" class="cinema-tab is-active" data-s09-filter="all">Все (11)</button>
+        <button type="button" class="cinema-tab is-ice" data-s09-filter="orbiter">Орбитальные и в пути (4)</button>
+        <button type="button" class="cinema-tab is-ice" data-s09-filter="enroute">Летят сейчас (2)</button>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:2.4vmin;">
+      <div class="traj-line" id="s09-track" data-interactive="1"></div>
+      <div class="hairline"></div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:24px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:baseline;gap:2.5vmin;flex-wrap:wrap;">
+          <span class="headline" id="s09-m-name" style="font-size:clamp(28px,4.5vmin,50px);">Юнона (Juno)</span>
+          <span class="mono" style="font-size:clamp(17px,2.3vmin,23px);color:var(--ice);" id="s09-m-years">2016–2026+</span>
+          <span class="mono" style="font-size:15px;color:var(--muted);" id="s09-m-agency">NASA</span>
+        </div>
+        <span class="mono" style="font-size:clamp(16px,2.1vmin,20px);" id="s09-m-status">Работает на орбите!</span>
+      </div>
+      <p class="lead" id="s09-m-discovery" style="max-width:74ch;"></p>
+    </div>
+  </section>
+
+  <!-- 10. ВОЗМОЖНА ЛИ ЖИЗНЬ? (3 шага + 3D-разрез Европы) -->
+  <section class="hud-scene" id="hud-10">
+    <div class="col-right">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:2vmin;flex-wrap:wrap;">
+        <p class="kicker">Астробиология</p>
+        <div class="cinema-tabs" data-interactive="1">
+          <button type="button" class="cinema-tab" data-s10-step="0">Облака</button>
+          <button type="button" class="cinema-tab" data-s10-step="1">Поверхность</button>
+          <button type="button" class="cinema-tab is-active" data-s10-step="2">Океан Европы</button>
+        </div>
+      </div>
+
+      <div class="mono" style="font-size:clamp(18px,2.6vmin,26px);font-weight:500;" id="s10-verdict"></div>
+      <h1 class="headline" id="s10-title" style="font-size:clamp(28px,4.4vmin,50px);"></h1>
+      <p class="muted-copy" id="s10-sub"></p>
+      <div id="s10-checks"></div>
+      <p class="body-copy" id="s10-summary"></p>
+    </div>
+  </section>
+
+  <!-- 11. 5 УНИКАЛЬНЫХ РЕКОРДОВ (5 3D-перелётов) -->
+  <section class="hud-scene" id="hud-11">
+    <div class="cutaway-callout" id="s11-pin-a">
+      <span class="callout-text" id="s11-pin-a-text">БАРИЦЕНТР</span>
+      <span class="callout-line"></span>
+      <span class="callout-dot"></span>
+    </div>
+    <div class="cutaway-callout is-ice" id="s11-pin-b">
+      <span class="callout-text" id="s11-pin-b-text">СОЛНЦЕ</span>
+      <span class="callout-line"></span>
+      <span class="callout-dot"></span>
+    </div>
+    <div class="cinema-caption" id="s11-cinema-caption"></div>
+
+    <div class="col-right">
+      <p class="kicker">Особенности планеты · Чего нет ни у других</p>
+      <div class="cinema-tabs" style="gap:1vmin 2.2vmin;" data-interactive="1">
+        <button type="button" class="cinema-tab is-active" data-s11-step="0">01 Барицентр</button>
+        <button type="button" class="cinema-tab" data-s11-step="1">02 Пятно</button>
+        <button type="button" class="cinema-tab" data-s11-step="2">03 Полюса</button>
+        <button type="button" class="cinema-tab" data-s11-step="3">04 Тепло</button>
+        <button type="button" class="cinema-tab" data-s11-step="4">05 Щит Земли</button>
+      </div>
+
+      <div class="giant-num" id="s11-metric" style="font-size:clamp(44px,8.5vmin,102px);">1,07 R☉</div>
+      <div class="mono" style="font-size:15px;color:var(--ice);" id="s11-metric-lbl"></div>
+      <div class="hairline"></div>
+      <h2 class="lead" id="s11-title"></h2>
+      <p class="body-copy" id="s11-desc"></p>
+
+      <div id="s11-grs-controls" style="display:none;flex-direction:column;gap:0.9vmin;margin-top:0.8vmin;" data-interactive="1">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:2vmin;flex-wrap:wrap;">
+          <span class="mono" style="font-size:16px;color:var(--accent);" id="s11-grs-year">1880 г.</span>
+          <span class="mono" style="font-size:15px;color:var(--ice);" id="s11-grs-km">~41 000 км · 3,2 Земли</span>
+          <button type="button" class="cinema-link" id="s11-grs-play">▶ 1880 → 2026</button>
+        </div>
+        <input type="range" class="cinema-range" id="s11-grs-range" min="1880" max="2026" value="1880" style="width:100%;">
+      </div>
+
+      <div id="s11-pole-controls" style="display:none;gap:2.4vmin;margin-top:0.6vmin;" data-interactive="1">
+        <button type="button" class="cinema-tab is-ice is-active" data-s11-pole="north">Север · 8+1</button>
+        <button type="button" class="cinema-tab is-ice" data-s11-pole="south">Юг · 5+1</button>
+      </div>
+
+      <div id="s11-heat-legend" style="display:none;flex-direction:column;gap:0.75vmin;margin-top:0.8vmin;">
+        <div class="heat-legend-bar"></div>
+        <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;">
+          <span class="mono" style="font-size:13px;color:var(--ice);">−145 °C облака (холод)</span>
+          <span class="mono" style="font-size:13px;color:var(--accent);">+150…+500 °C просветы (жар недр)</span>
+        </div>
+      </div>
+
+      <div id="s11-shield-controls" style="display:none;align-items:center;gap:2.2vmin;margin-top:0.8vmin;" data-interactive="1">
+        <button type="button" class="cinema-link" id="s11-shield-replay">↻ Повторить перехват</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 12. ФИНАЛ: ночной золотой серп Юпитера -->
+  <section class="hud-scene" id="hud-12" style="justify-content:flex-end;gap:2.6vmin;padding-bottom:8vmin;">
+    <div class="accent-rule"></div>
+    <h1 class="headline" style="max-width:26ch;">
+      Юпитер — главный дирижёр Солнечной системы.<br>
+      <span style="color:var(--accent);">И наше поколение узнает, есть ли жизнь в океане Европы.</span>
+    </h1>
+    <p class="mono" style="font-size:clamp(15px,2.0vmin,19px);color:var(--ice);margin:0;">
+      декабрь 2026 манёвр Europa Clipper &nbsp;·&nbsp; 2030 выход к Европе &nbsp;·&nbsp; 2031 JUICE
+    </p>
+    <div style="display:flex;align-items:center;gap:4vmin;flex-wrap:wrap;" data-interactive="1">
+      <button type="button" class="cinema-link" id="s12-to-quiz" style="color:var(--fg);border-bottom-color:var(--accent);">перейти к блицу для класса →</button>
+      <span class="muted-copy">Крупко Кирилл · Михейчик Илья</span>
+    </div>
+  </section>
+
+  <!-- 13. БЛИЦ ДЛЯ КЛАССА -->
+  <section class="hud-scene" id="hud-13" style="gap:2.5vmin;">
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:3vmin;">
+      <div>
+        <p class="kicker">Проверка внимания · 3 вопроса классу</p>
+        <h1 class="headline">Блиц по Юпитеру</h1>
+      </div>
+      <button type="button" class="cinema-link" id="s13-reset-btn" data-interactive="1">скрыть ответы</button>
+    </div>
+    <div class="quiz-rows" id="s13-quiz-rows"></div>
+  </section>
+
+</div>
+
+<div class="progress"><div class="progress-bar" id="progress-bar"></div></div>
+<div class="counter" id="counter" title="Карта презентации (G)">01 / 13</div>
+<div class="toast" id="toast"></div>
+<div class="info-panel" id="info-panel"></div>
+
+<!-- Карта всех 13 сцен (G) -->
+<div class="overlay" id="overview-overlay" role="dialog" aria-label="Карта презентации">
+  <div style="display:flex;justify-content:space-between;align-items:baseline;">
+    <h2 class="headline" style="font-size:clamp(24px,4vmin,40px);">Карта 3D-презентации</h2>
+    <button type="button" class="cinema-link" id="btn-close-overview">закрыть (Esc)</button>
+  </div>
+  <div class="overview-list" id="overview-list"></div>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="vendor/gsap.min.js"></script>
+<script src="data/textures.js"></script>
+<script src="data/jupiter-data.js"></script>
+<script src="js/world3d.js"></script>
+<script src="js/deck3d.js"></script>
+</body>
+</html>
