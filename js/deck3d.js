@@ -11,6 +11,12 @@
 
   var hudScenes = [];
   var scrimEl, barEl, counterEl, hintEl, toastEl, infoEl, overviewEl;
+  var introOverlayEl, introVideoEl, introStartHintEl, introFlashEl, introTitleEl;
+  var videoIntroState = 'done'; // 'standby' | 'playing' | 'done'
+  var videoModeFailed = false;
+  var videoHideTimer = null;
+  var deckSearch = (window.location && window.location.search) ? window.location.search : '';
+  var forceRealtimeIntro = (deckSearch.indexOf('realtime=1') !== -1 || deckSearch.indexOf('cinema=1') !== -1 || deckSearch.indexOf('offline=1') !== -1);
 
   // Step counts & scrim side per scene
   var SCENE_META = [
@@ -159,7 +165,73 @@
     }
   }
 
+  function canUseVideoIntro() {
+    return Boolean(introVideoEl && !forceRealtimeIntro && !videoModeFailed);
+  }
+
+  function getActiveIntroState() {
+    if (videoIntroState !== 'done') return videoIntroState;
+    if (window.JupiterWorld && window.JupiterWorld.getIntroState) {
+      return window.JupiterWorld.getIntroState();
+    }
+    return 'done';
+  }
+
+  function finishVideoIntro(immediateHide) {
+    if (videoHideTimer) { clearTimeout(videoHideTimer); videoHideTimer = null; }
+    videoIntroState = 'done';
+    if (introStartHintEl) introStartHintEl.classList.add('is-gone');
+    if (introTitleEl) introTitleEl.style.opacity = '0';
+    if (introFlashEl) introFlashEl.style.opacity = '0';
+    if (window.JupiterWorld) {
+      if (window.JupiterWorld.setRenderPaused) window.JupiterWorld.setRenderPaused(false);
+      if (window.JupiterWorld.snapTo) window.JupiterWorld.snapTo(0, 0);
+    }
+    document.body.classList.remove('is-intro-active');
+    updateHudForScene(0, 0, true, 0, false);
+    updateChrome();
+    if (introVideoEl) {
+      try { introVideoEl.pause(); } catch (e) {}
+      introVideoEl.classList.remove('is-active');
+    }
+    if (introOverlayEl) {
+      if (immediateHide) {
+        introOverlayEl.classList.remove('is-visible');
+      } else {
+        videoHideTimer = setTimeout(function () {
+          videoHideTimer = null;
+          if (videoIntroState === 'done' && introOverlayEl) {
+            introOverlayEl.classList.remove('is-visible');
+          }
+        }, 400);
+      }
+    }
+  }
+
+  function startVideoIntroStandby() {
+    if (!canUseVideoIntro()) {
+      if (window.JupiterWorld && window.JupiterWorld.startIntroStandby) window.JupiterWorld.startIntroStandby();
+      return;
+    }
+    if (videoHideTimer) { clearTimeout(videoHideTimer); videoHideTimer = null; }
+    videoIntroState = 'standby';
+    if (window.JupiterWorld) {
+      if (window.JupiterWorld.snapTo) window.JupiterWorld.snapTo(0, 0);
+      if (window.JupiterWorld.setRenderPaused) window.JupiterWorld.setRenderPaused(true);
+    }
+    if (introOverlayEl) introOverlayEl.classList.add('is-visible');
+    if (introStartHintEl) introStartHintEl.classList.remove('is-gone');
+    if (introTitleEl) introTitleEl.style.opacity = '0';
+    if (introFlashEl) introFlashEl.style.opacity = '0';
+    document.body.classList.add('is-intro-active');
+    try { introVideoEl.pause(); introVideoEl.currentTime = 0; } catch (e) {}
+    introVideoEl.classList.add('is-active');
+  }
+
   function goTo(sIdx, stIdx, instant) {
+    if (videoIntroState !== 'done') {
+      finishVideoIntro(true);
+    }
     if (window.JupiterWorld && window.JupiterWorld.getIntroState && window.JupiterWorld.getIntroState() !== 'done') {
       window.JupiterWorld.skipIntro();
     }
@@ -783,7 +855,48 @@
     function launchIntro() {
       started = true;
       if (hintEl) hintEl.classList.add('is-gone');
+      if (introStartHintEl) introStartHintEl.classList.add('is-gone');
       requestFull();
+
+      var worldSt = (window.JupiterWorld && window.JupiterWorld.getIntroState) ? window.JupiterWorld.getIntroState() : 'done';
+      if (worldSt === 'standby' && videoIntroState !== 'standby') {
+        if (window.JupiterWorld && window.JupiterWorld.playIntro) {
+          window.JupiterWorld.playIntro(function () {
+            updateHudForScene(0, 0, true, 0, false);
+            updateChrome();
+          });
+        }
+        return;
+      }
+
+      if (canUseVideoIntro()) {
+        if (videoHideTimer) { clearTimeout(videoHideTimer); videoHideTimer = null; }
+        videoIntroState = 'playing';
+        if (window.JupiterWorld && window.JupiterWorld.setRenderPaused) window.JupiterWorld.setRenderPaused(true);
+        if (introOverlayEl) introOverlayEl.classList.add('is-visible');
+        document.body.classList.add('is-intro-active');
+        introVideoEl.classList.add('is-active');
+        try { introVideoEl.currentTime = 0; } catch (e) {}
+        var playPromise = introVideoEl.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(function () {
+            videoModeFailed = true;
+            videoIntroState = 'done';
+            if (introVideoEl) introVideoEl.classList.remove('is-active');
+            if (window.JupiterWorld) {
+              if (window.JupiterWorld.setRenderPaused) window.JupiterWorld.setRenderPaused(false);
+              if (window.JupiterWorld.playIntro) {
+                window.JupiterWorld.playIntro(function () {
+                  updateHudForScene(0, 0, true, 0, false);
+                  updateChrome();
+                });
+              }
+            }
+          });
+        }
+        return;
+      }
+
       if (window.JupiterWorld && window.JupiterWorld.playIntro) {
         window.JupiterWorld.playIntro(function () {
           updateHudForScene(0, 0, true, 0, false);
@@ -792,12 +905,26 @@
       }
     }
 
+    function skipCurrentIntro() {
+      started = true;
+      if (hintEl) hintEl.classList.add('is-gone');
+      if (videoIntroState !== 'done') {
+        finishVideoIntro(true);
+        return;
+      }
+      if (window.JupiterWorld && window.JupiterWorld.skipIntro) {
+        window.JupiterWorld.skipIntro();
+        updateHudForScene(0, 0, true, 0, false);
+        updateChrome();
+      }
+    }
+
     // LMB forward (or launch standby intro)
     document.addEventListener('click', function (e) {
       if (e.target && e.target.tagName === 'BUTTON') e.target.blur();
       if (isInteractive(e.target)) return;
       if (overviewEl && overviewEl.classList.contains('is-open')) return;
-      var curIntro = (window.JupiterWorld && window.JupiterWorld.getIntroState) ? window.JupiterWorld.getIntroState() : 'done';
+      var curIntro = getActiveIntroState();
       if (curIntro === 'standby') { launchIntro(); return; }
       if (curIntro === 'playing') return;
       if (!started && activeIdx === 0) {
@@ -813,7 +940,7 @@
     document.addEventListener('contextmenu', function (e) {
       e.preventDefault();
       if (overviewEl && overviewEl.classList.contains('is-open')) { toggleOverview(false); return; }
-      var curIntro = (window.JupiterWorld && window.JupiterWorld.getIntroState) ? window.JupiterWorld.getIntroState() : 'done';
+      var curIntro = getActiveIntroState();
       if (curIntro !== 'done') return;
       if (!started && activeIdx === 0) { started = true; if (hintEl) hintEl.classList.add('is-gone'); return; }
       prevAction();
@@ -828,7 +955,7 @@
     }, { passive: true });
     document.addEventListener('touchend', function (e) {
       if (tig || !e.changedTouches || !e.changedTouches.length) return;
-      var curIntro = (window.JupiterWorld && window.JupiterWorld.getIntroState) ? window.JupiterWorld.getIntroState() : 'done';
+      var curIntro = getActiveIntroState();
       var dx = e.changedTouches[0].clientX - tx;
       var dy = e.changedTouches[0].clientY - ty;
       if (curIntro === 'standby') {
@@ -837,10 +964,7 @@
       }
       if (curIntro === 'playing') {
         if (dx < -60 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-          started = true;
-          window.JupiterWorld.skipIntro();
-          updateHudForScene(0, 0, true, 0, false);
-          updateChrome();
+          skipCurrentIntro();
         }
         return;
       }
@@ -854,7 +978,7 @@
       var k = e.key;
       var el = document.activeElement;
       var isRange = el && el.tagName === 'INPUT' && el.type === 'range';
-      var curIntro = (window.JupiterWorld && window.JupiterWorld.getIntroState) ? window.JupiterWorld.getIntroState() : 'done';
+      var curIntro = getActiveIntroState();
 
       if (curIntro === 'standby') {
         if (k === ' ') {
@@ -864,11 +988,7 @@
         }
         if (k === 'ArrowRight' || k === 'Escape') {
           e.preventDefault();
-          started = true;
-          if (hintEl) hintEl.classList.add('is-gone');
-          window.JupiterWorld.skipIntro();
-          updateHudForScene(0, 0, true, 0, false);
-          updateChrome();
+          skipCurrentIntro();
           return;
         }
       } else if (curIntro === 'playing') {
@@ -878,10 +998,7 @@
         }
         if (k === 'Escape' || k === 'ArrowRight') {
           e.preventDefault();
-          started = true;
-          window.JupiterWorld.skipIntro();
-          updateHudForScene(0, 0, true, 0, false);
-          updateChrome();
+          skipCurrentIntro();
           return;
         }
       }
@@ -897,6 +1014,9 @@
         e.preventDefault();
         toggleOverview(false);
         goTo(0, 0, true);
+        if (canUseVideoIntro()) {
+          startVideoIntroStandby();
+        }
         launchIntro();
         return;
       }
@@ -949,6 +1069,9 @@
   window.JupiterDeck3D = {
     goTo: goTo,
     setStep: setStep,
+    startVideoIntroStandby: startVideoIntroStandby,
+    getIntroMode: function () { return canUseVideoIntro() ? 'video' : 'webgl'; },
+    getActiveIntroState: getActiveIntroState,
     setCinemaHudDim: setCinemaHudDim,
     setGrsYearUi: function (yr) { updateGrsReadout(yr); },
     setPoleModeUi: function (mode) {
@@ -968,6 +1091,41 @@
     toastEl = document.getElementById('toast');
     infoEl = document.getElementById('info-panel');
     overviewEl = document.getElementById('overview-overlay');
+    introOverlayEl = document.getElementById('intro-overlay');
+    introVideoEl = document.getElementById('intro-video');
+    if (introVideoEl && !forceRealtimeIntro) {
+      introVideoEl.poster = introVideoEl.getAttribute('data-poster') || '';
+      introVideoEl.src = introVideoEl.getAttribute('data-src') || '';
+    }
+    introStartHintEl = document.getElementById('intro-start-hint');
+    introFlashEl = document.getElementById('intro-flash');
+    introTitleEl = document.getElementById('intro-planet-title');
+
+    if (introVideoEl) {
+      introVideoEl.addEventListener('error', function () {
+        videoModeFailed = true;
+        if (videoIntroState === 'standby') {
+          videoIntroState = 'done';
+          introVideoEl.classList.remove('is-active');
+          if (window.JupiterWorld && window.JupiterWorld.startIntroStandby) window.JupiterWorld.startIntroStandby();
+        } else if (videoIntroState === 'playing') {
+          videoIntroState = 'done';
+          introVideoEl.classList.remove('is-active');
+          if (window.JupiterWorld) {
+            if (window.JupiterWorld.setRenderPaused) window.JupiterWorld.setRenderPaused(false);
+            if (window.JupiterWorld.playIntro) window.JupiterWorld.playIntro();
+          }
+        }
+      });
+      introVideoEl.addEventListener('ended', function () {
+        if (videoIntroState === 'playing') finishVideoIntro(false);
+      });
+      introVideoEl.addEventListener('timeupdate', function () {
+        if (videoIntroState === 'playing' && introVideoEl.duration && (introVideoEl.duration - introVideoEl.currentTime) < 0.08) {
+          finishVideoIntro(false);
+        }
+      });
+    }
 
     buildS13();
     buildOverview();
@@ -984,8 +1142,12 @@
     if (window.JupiterWorld) {
       window.JupiterWorld.init().then(function () {
         goTo(startIdx, 0, true);
-        if (!hasHash && !reduce && window.JupiterWorld.startIntroStandby) {
-          window.JupiterWorld.startIntroStandby();
+        if (!hasHash && !reduce && deckSearch.indexOf('offline=1') === -1) {
+          if (canUseVideoIntro()) {
+            startVideoIntroStandby();
+          } else if (window.JupiterWorld.startIntroStandby) {
+            window.JupiterWorld.startIntroStandby();
+          }
         }
         if (window.location.search.indexOf('info=1') !== -1) toggleInfo(true);
       });

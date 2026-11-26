@@ -669,9 +669,27 @@ body.is-title-scene .progress {
   display: block;
 }
 
+.intro-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #030408;
+  opacity: 0;
+  z-index: 1;
+  pointer-events: none;
+  transition: opacity 0.38s ease;
+}
+
+.intro-video.is-active {
+  opacity: 1;
+}
+
 .intro-flash {
   position: absolute;
   inset: 0;
+  z-index: 2;
   opacity: 0;
   background: radial-gradient(circle at 50% 50%, rgba(255, 248, 225, 1) 0%, rgba(255, 195, 105, 0.85) 38%, rgba(255, 130, 35, 0.35) 70%, rgba(0, 0, 0, 0) 100%);
 }
@@ -681,6 +699,7 @@ body.is-title-scene .progress {
   left: 0;
   right: 0;
   top: 13vh;
+  z-index: 2;
   text-align: center;
   font-family: var(--font-sans);
   font-weight: 300;
@@ -695,11 +714,33 @@ body.is-title-scene .progress {
   will-change: opacity, transform;
 }
 
+.intro-planet-title.is-showcase {
+  left: 5.5vw;
+  right: auto;
+  top: 6.5vh;
+  text-align: left;
+  font-size: clamp(28px, 4.6vmin, 56px);
+  letter-spacing: 0.26em;
+  text-indent: 0;
+}
+
+.intro-planet-title.is-parade {
+  left: 36vw;
+  right: 4vw;
+  top: 7.5vh;
+  text-align: center;
+  font-size: clamp(24px, 3.4vmin, 42px);
+  letter-spacing: 0.24em;
+  text-indent: 0;
+  text-shadow: 0 2px 28px rgba(0, 0, 0, 0.98), 0 0 14px rgba(0, 0, 0, 0.92);
+}
+
 .intro-start-hint {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 6.5vh;
+  z-index: 2;
   text-align: center;
   font-family: var(--font-mono);
   font-size: clamp(13px, 1.65vmin, 16px);
