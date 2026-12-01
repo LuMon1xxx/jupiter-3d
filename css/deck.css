@@ -1600,3 +1600,151 @@ body.perf-lite .col-left {
 .boot-preloader.is-ready #boot-force-skip {
   display: none;
 }
+
+/* Slide 13: Alien meme on Jupiter horizon + Comic Speech Bubble */
+.alien-finale-scene {
+  justify-content: flex-end;
+  align-items: center;
+  padding-bottom: 3.6vmin;
+}
+
+.alien-horizon-stage {
+  position: absolute;
+  left: 50%;
+  bottom: 29vh;
+  transform: translateX(-34%);
+  display: flex;
+  align-items: flex-start;
+  gap: clamp(10px, 1.8vmin, 22px);
+  pointer-events: none;
+}
+
+.alien-actor-wrap {
+  position: relative;
+  width: clamp(190px, 31vmin, 340px);
+  aspect-ratio: 1 / 1;
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.alien-horizon-glow {
+  position: absolute;
+  left: -15%;
+  right: -15%;
+  bottom: -10%;
+  height: 40%;
+  background: radial-gradient(ellipse 50% 50% at 50% 75%, rgba(255, 188, 112, 0.30) 0%, rgba(212, 119, 72, 0.12) 45%, rgba(3, 4, 8, 0) 85%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.alien-video {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  background: transparent;
+  -webkit-mask-image: radial-gradient(ellipse 46% 48% at 50% 52%, #000 54%, rgba(0, 0, 0, 0.65) 72%, rgba(0, 0, 0, 0) 94%);
+  mask-image: radial-gradient(ellipse 46% 48% at 50% 52%, #000 54%, rgba(0, 0, 0, 0.65) 72%, rgba(0, 0, 0, 0) 94%);
+}
+
+.alien-bubble {
+  position: relative;
+  margin-top: clamp(6px, 1.8vmin, 18px);
+  max-width: min(44vw, 500px);
+  padding: clamp(15px, 2.3vmin, 24px) clamp(19px, 2.9vmin, 30px);
+  background: #FAFBFF;
+  border: 3px solid #0B1221;
+  border-radius: 26px;
+  box-shadow: 4px 6px 0 #0B1221, 0 18px 42px rgba(0, 0, 0, 0.68);
+  transform-origin: left center;
+}
+
+.alien-bubble.is-bobbing {
+  animation: alienBubbleBob 3.2s ease-in-out infinite;
+}
+
+@keyframes alienBubbleBob {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-5px); }
+}
+
+.alien-bubble-tail {
+  position: absolute;
+  left: -36px;
+  bottom: 18%;
+  width: 44px;
+  height: 32px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.alien-bubble-text {
+  font-family: var(--font-display), var(--font-sans);
+  font-weight: 500;
+  font-size: clamp(20px, 3.2vmin, 36px);
+  line-height: 1.24;
+  letter-spacing: 0.01em;
+  color: #0B1221;
+}
+
+.alien-footer {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: clamp(14px, 3vmin, 36px);
+  flex-wrap: wrap;
+  padding: clamp(10px, 1.5vmin, 15px) clamp(18px, 2.8vmin, 28px);
+  background: rgba(4, 8, 16, 0.84);
+  border: 1px solid rgba(126, 174, 201, 0.28);
+  border-radius: 999px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+}
+
+.alien-footer-main {
+  display: flex;
+  align-items: baseline;
+  gap: clamp(12px, 2vmin, 22px);
+  flex-wrap: wrap;
+}
+
+.alien-thanks-title {
+  font-family: var(--font-display), var(--font-sans);
+  font-size: clamp(19px, 2.7vmin, 28px);
+  color: var(--fg);
+  letter-spacing: 0.02em;
+}
+
+.alien-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 2vmin, 20px);
+}
+
+@media (max-width: 720px) {
+  .alien-horizon-stage {
+    flex-direction: column;
+    align-items: center;
+    transform: translateX(-50%);
+    bottom: 28vh;
+  }
+  .alien-bubble {
+    margin-top: 8px;
+    max-width: 86vw;
+  }
+  .alien-bubble-tail {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .alien-bubble.is-bobbing {
+    animation: none !important;
+  }
+}

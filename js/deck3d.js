@@ -13,6 +13,9 @@
   var scrimEl, barEl, counterEl, hintEl, toastEl, infoEl, overviewEl;
   var introOverlayEl, introVideoEl, introStartHintEl, introFlashEl, introTitleEl;
   var shieldVideoLayerEl, shieldVideoEl;
+  var alienVideoEl, alienMuteBtn, alienReplayBtn, alienBubbleEl;
+  var alienFinaleActive = false;
+  var alienPlayToken = 0;
   var shieldVideoActive = false;
   var shieldVideoFailed = false;
   var shieldPlayToken = 0;
@@ -33,7 +36,7 @@
   var forceRealtimeIntro = ((!USE_VIDEO_INTRO && deckSearch.indexOf('video=1') === -1) || deckSearch.indexOf('realtime=1') !== -1 || deckSearch.indexOf('cinema=1') !== -1 || deckSearch.indexOf('offline=1') !== -1);
   var forceRealtimeShield = (deckSearch.indexOf('realtime=1') !== -1 || deckSearch.indexOf('offline=1') !== -1);
 
-  // Step counts & scrim side per scene (12 slides)
+  // Step counts & scrim side per scene (13 slides)
   var SCENE_META = [
     { title: 'Титул: Юпитер', steps: 1, scrim: 'none' },
     { title: 'Размер, масса и вес', steps: 2, scrim: 'right' },
@@ -46,7 +49,8 @@
     { title: 'Возможна ли жизнь? Спутник Европа', steps: 3, scrim: 'right' },
     { title: 'Рекорды Юпитера', steps: 5, scrim: 'right' },
     { title: 'Финал: миссии десятилетия', steps: 1, scrim: 'bottom' },
-    { title: 'Блиц для класса', steps: 4, scrim: 'full' }
+    { title: 'Блиц для класса', steps: 4, scrim: 'full' },
+    { title: 'Спасибо за внимание!', steps: 1, scrim: 'none' }
   ];
 
   // Dynamic UI state
@@ -136,7 +140,8 @@
     'bio-diagnostic',    // 8: Slide 9 (Astrobiology & Europa ocean)
     'record-spotlight',  // 9: Slide 10 (5 Unique Records)
     'cinema-credits',    // 10: Slide 11 (Finale crescent)
-    'quiz-deck'          // 11: Slide 12 (Class blitz quiz)
+    'quiz-deck',         // 11: Slide 12 (Class blitz quiz)
+    'alien-thanks'       // 12: Slide 13 (Alien horizon meme finale)
   ];
 
   var activeHudTweens = [];
@@ -173,7 +178,7 @@
       }
     }
     if (!sceneEl) return;
-    var clearSel = '.col-right, .col-left, .missions-deck, .hairline, .accent-rule, h1, h2, .headline, .lead, .body-copy, .muted-copy, .giant-num, .kicker, .mono, ul li, .earth-compare, .earth-dot, .earth-dot-frac, .earth-bar, .word-inner, #s05-bars > div, #s05-bars [data-bar-fill], #s07-groups > div, #s09-track .traj-node, #s10-checks > div, #s10-checks .js-check-pill, .quiz-row, .quiz-ans, #s11-heat-legend, #s11-grs-controls, #s11-pole-controls, #s11-shield-controls';
+    var clearSel = '.col-right, .col-left, .missions-deck, .hairline, .accent-rule, h1, h2, .headline, .lead, .body-copy, .muted-copy, .giant-num, .kicker, .mono, ul li, .earth-compare, .earth-dot, .earth-dot-frac, .earth-bar, .word-inner, #s05-bars > div, #s05-bars [data-bar-fill], #s07-groups > div, #s09-track .traj-node, #s10-checks > div, #s10-checks .js-check-pill, .quiz-row, .quiz-ans, #s11-heat-legend, #s11-grs-controls, #s11-pole-controls, #s11-shield-controls, .alien-actor-wrap, .alien-bubble, .alien-footer';
     var els = sceneEl.querySelectorAll(clearSel);
     for (var i = 0; i < els.length; i++) {
       var el = els[i];
@@ -851,6 +856,41 @@
         }
         break;
       }
+
+      case 'alien-thanks': {
+        var alienDelay = baseDelay + 0.65;
+        var alienWrap = sceneEl.querySelector('.alien-actor-wrap');
+        var bubble = sceneEl.querySelector('.alien-bubble');
+        var footer = sceneEl.querySelector('.alien-footer');
+        if (bubble) bubble.classList.remove('is-bobbing');
+        if (alienWrap) {
+          pushHudTween(sceneEl, gsap.fromTo(
+            alienWrap,
+            { opacity: 0, y: 54, scale: 0.88 },
+            { opacity: 1, y: 0, scale: 1, duration: 0.68, delay: alienDelay, ease: 'back.out(1.35)', clearProps: 'transform', overwrite: 'auto' }
+          ));
+        }
+        if (bubble) {
+          pushHudTween(sceneEl, gsap.fromTo(
+            bubble,
+            { opacity: 0, scale: 0.25, x: -16 },
+            {
+              opacity: 1, scale: 1, x: 0, duration: 0.56, delay: alienDelay + 0.34, ease: 'back.out(1.75)', clearProps: 'transform', overwrite: 'auto',
+              onComplete: function () {
+                if (activeIdx === 12) bubble.classList.add('is-bobbing');
+              }
+            }
+          ));
+        }
+        if (footer) {
+          pushHudTween(sceneEl, gsap.fromTo(
+            footer,
+            { opacity: 0, y: 18 },
+            { opacity: 1, y: 0, duration: 0.52, delay: alienDelay + 0.54, ease: 'power3.out', clearProps: 'transform', overwrite: 'auto' }
+          ));
+        }
+        break;
+      }
     }
   }
 
@@ -859,6 +899,11 @@
     if (sIdx !== 9 || stIdx !== 4) {
       stopShieldBlenderVideo(Boolean(instant));
       setCinemaHudDim(false, '');
+    }
+    if (sIdx === 12) {
+      startAlienFinale(Boolean(instant));
+    } else {
+      stopAlienFinale();
     }
 
     if (scrimEl) {
@@ -2103,7 +2148,7 @@
       } else if (k === 'Home') {
         e.preventDefault(); goTo(0, 0, false);
       } else if (k === 'End') {
-        e.preventDefault(); goTo(11, 0, false);
+        e.preventDefault(); goTo(SCENE_META.length - 1, 0, false);
       }
     });
 
@@ -2147,6 +2192,56 @@
         goTo(n - 1, 0, true);
       }
     });
+  }
+
+  function updateAlienMuteBtn() {
+    if (!alienMuteBtn || !alienVideoEl) return;
+    alienMuteBtn.textContent = alienVideoEl.muted ? '🔇 Включить звук' : '🔊 Звук вкл';
+  }
+
+  function stopAlienFinale() {
+    alienPlayToken++;
+    alienFinaleActive = false;
+    if (alienBubbleEl) alienBubbleEl.classList.remove('is-bobbing');
+    if (alienVideoEl) {
+      try {
+        alienVideoEl.pause();
+        alienVideoEl.currentTime = 0;
+      } catch (e) {}
+    }
+  }
+
+  function startAlienFinale(instant) {
+    if (!alienVideoEl) return;
+    var token = ++alienPlayToken;
+    alienFinaleActive = true;
+    if (instant || reduce) {
+      try {
+        alienVideoEl.pause();
+        alienVideoEl.currentTime = 1.5;
+      } catch (e) {}
+      if (alienBubbleEl) alienBubbleEl.classList.remove('is-bobbing');
+      updateAlienMuteBtn();
+      return;
+    }
+    try {
+      alienVideoEl.currentTime = 0;
+      alienVideoEl.muted = false;
+      alienVideoEl.volume = 0.92;
+    } catch (e) {}
+    updateAlienMuteBtn();
+    var p = alienVideoEl.play();
+    if (p && typeof p.catch === 'function') {
+      p.catch(function () {
+        if (!alienFinaleActive || token !== alienPlayToken) return;
+        try {
+          alienVideoEl.muted = true;
+          updateAlienMuteBtn();
+          var pm = alienVideoEl.play();
+          if (pm && typeof pm.catch === 'function') pm.catch(function () {});
+        } catch (e) {}
+      });
+    }
   }
 
   function setBootProgress(pct, msg) {
@@ -2331,7 +2426,8 @@
       : Promise.resolve(false);
     var posterP = Promise.all([
       preloadImage(shieldVideoEl ? shieldVideoEl.getAttribute('data-poster') : ''),
-      preloadImage(introVideoEl ? introVideoEl.getAttribute('data-poster') : '')
+      preloadImage(introVideoEl ? introVideoEl.getAttribute('data-poster') : ''),
+      preloadImage(alienVideoEl ? alienVideoEl.getAttribute('data-poster') : '')
     ]);
 
     Promise.all([worldInitP, posterP]).then(function () {
@@ -2339,7 +2435,7 @@
       setBootStage('boot-st-assets', 'done');
       syncQualityButtons();
       syncBrightButtons();
-      setBootProgress(25, 'Прогрев шейдеров и всех 12 3D-сцен…');
+      setBootProgress(25, 'Прогрев шейдеров и всех 13 3D-сцен…');
       setBootStage('boot-st-scenes', 'active');
       if (window.JupiterWorld && window.JupiterWorld.warmUpAllScenes) {
         return window.JupiterWorld.warmUpAllScenes(function (done, total) {
@@ -2352,18 +2448,22 @@
       if (preloadDismissed) return null;
       setBootStage('boot-st-scenes', 'done');
       syncQualityButtons();
-      setBootProgress(68, 'Буферизация и прогрев видео «Щит Земли»…');
+      setBootProgress(68, 'Буферизация видео «Щит Земли» и финала…');
       setBootStage('boot-st-shield', 'active');
+      var tasks = [];
       if (canUseShieldVideo()) {
-        return preloadAndWarmVideo(shieldVideoEl, {
+        tasks.push(preloadAndWarmVideo(shieldVideoEl, {
           timeoutMs: 6000,
           targetBufferedSec: 3,
           onProgress: function (f) {
             if (!preloadDismissed) setBootProgress(68 + f * 15, 'Буферизация «Щит Земли»…');
           }
-        });
+        }));
       }
-      return null;
+      if (alienVideoEl && alienVideoEl.getAttribute('data-src')) {
+        tasks.push(preloadAndWarmVideo(alienVideoEl, { timeoutMs: 2500, targetBufferedSec: 3 }));
+      }
+      return tasks.length ? Promise.all(tasks) : null;
     }).then(function () {
       if (preloadDismissed) return null;
       setBootStage('boot-st-shield', 'done');
@@ -2436,6 +2536,37 @@
 
     shieldVideoLayerEl = document.getElementById('shield-video-layer');
     shieldVideoEl = document.getElementById('shield-video');
+    alienVideoEl = document.getElementById('alien-video');
+    alienMuteBtn = document.getElementById('s14-alien-mute');
+    alienReplayBtn = document.getElementById('s14-alien-replay');
+    alienBubbleEl = document.getElementById('s14-bubble');
+    if (alienVideoEl) {
+      alienVideoEl.poster = alienVideoEl.getAttribute('data-poster') || '';
+      alienVideoEl.src = alienVideoEl.getAttribute('data-src') || '';
+    }
+    if (alienMuteBtn) {
+      alienMuteBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (!alienVideoEl) return;
+        alienVideoEl.muted = !alienVideoEl.muted;
+        if (!alienVideoEl.muted && alienVideoEl.paused) {
+          var p = alienVideoEl.play();
+          if (p && typeof p.catch === 'function') p.catch(function () {});
+        }
+        updateAlienMuteBtn();
+      });
+    }
+    if (alienReplayBtn) {
+      alienReplayBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (!alienVideoEl) return;
+        alienVideoEl.currentTime = 0;
+        alienVideoEl.muted = false;
+        updateAlienMuteBtn();
+        var p = alienVideoEl.play();
+        if (p && typeof p.catch === 'function') p.catch(function () {});
+      });
+    }
     if (shieldVideoEl && !forceRealtimeShield) {
       shieldVideoEl.poster = shieldVideoEl.getAttribute('data-poster') || '';
       shieldVideoEl.src = shieldVideoEl.getAttribute('data-src') || '';

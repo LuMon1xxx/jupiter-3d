@@ -59,7 +59,7 @@
 
     <div class="boot-stages">
       <div class="boot-stage is-active" id="boot-st-assets"><span class="boot-stage-dot"></span><span>Текстуры и шрифты</span></div>
-      <div class="boot-stage" id="boot-st-scenes"><span class="boot-stage-dot"></span><span>Прогрев 12 3D-сцен</span></div>
+      <div class="boot-stage" id="boot-st-scenes"><span class="boot-stage-dot"></span><span>Прогрев 13 3D-сцен</span></div>
       <div class="boot-stage" id="boot-st-shield"><span class="boot-stage-dot"></span><span>Ролик «Щит Земли»</span></div>
       <div class="boot-stage" id="boot-st-intro"><span class="boot-stage-dot"></span><span>Видео-интро и звук</span></div>
     </div>
@@ -423,10 +423,38 @@
     <div class="quiz-rows" id="s13-quiz-rows"></div>
   </section>
 
+  <!-- 13. ФИНАЛ-МЕМ: инопланетянин на горизонте Юпитера -->
+  <section class="hud-scene alien-finale-scene" id="hud-14">
+    <div class="alien-horizon-stage">
+      <div class="alien-actor-wrap">
+        <div class="alien-horizon-glow" aria-hidden="true"></div>
+        <video id="alien-video" class="alien-video" data-src="assets/video/alien_thanks.mp4" data-poster="assets/video/alien_thanks_poster.jpg" loop playsinline webkit-playsinline preload="auto"></video>
+      </div>
+      <div class="alien-bubble" id="s14-bubble">
+        <svg class="alien-bubble-tail" viewBox="0 0 46 34" aria-hidden="true">
+          <path d="M44,4 C28,12 16,20 2,31 C18,29 31,26 45,22 Z" fill="#FAFBFF" stroke="#0B1221" stroke-width="3.2" stroke-linejoin="round" />
+          <rect x="40" y="2" width="6" height="22" fill="#FAFBFF" />
+        </svg>
+        <div class="alien-bubble-text" id="s14-bubble-text">Дзякуй за ўвагу, даражэнькія сябры!</div>
+      </div>
+    </div>
+
+    <div class="alien-footer">
+      <div class="alien-footer-main">
+        <span class="alien-thanks-title">Спасибо за внимание!</span>
+        <span class="muted-copy">Крупко Кирилл · Михейчик Илья</span>
+      </div>
+      <div class="alien-footer-actions" data-interactive="1">
+        <button type="button" class="cinema-link" id="s14-alien-mute">🔊 Звук вкл</button>
+        <button type="button" class="cinema-link" id="s14-alien-replay">↻ Повторить</button>
+      </div>
+    </div>
+  </section>
+
 </div>
 
 <div class="progress"><div class="progress-bar" id="progress-bar"></div></div>
-<div class="counter" id="counter" title="Карта презентации (G)">01 / 12</div>
+<div class="counter" id="counter" title="Карта презентации (G)">01 / 13</div>
 <div class="toast" id="toast"></div>
 <div class="info-panel" id="info-panel"></div>
 

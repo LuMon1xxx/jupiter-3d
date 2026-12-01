@@ -5150,8 +5150,10 @@
       case 10: // Finale crescent cleanly shifted right so bottom-left quote has pure black sky!
         return { px: -12.5, py: 0.6, pz: 26.5, tx: -8.2, ty: -1.8, tz: 0, fov: 38, sunX: -24, sunY: 8, sunZ: -20, sunInt: 1.85, thermalInt: 0, titleY: 15.0, titleAlpha: 0 };
       case 11:
-      default:
         return { px: 0, py: 3.5, pz: 40, tx: 0, ty: 0, tz: 0, fov: 40, sunX: 22, sunY: 14, sunZ: 20, sunInt: 1.38, thermalInt: 0, titleY: 15.0, titleAlpha: 0 };
+      case 12:
+      default:
+        return { px: 0, py: 4.6, pz: 22.0, tx: 0, ty: 12.2, tz: 0, fov: 36, sunX: 16, sunY: 22, sunZ: 18, sunInt: 1.62, thermalInt: 0, titleY: 15.0, titleAlpha: 0 };
     }
   }
 
@@ -5216,6 +5218,7 @@
       return { curved: true, dur: 1.85, side: (nextSt > prevSt ? 1 : -1) * 7.0, up: 3.0, depth: 8.5, bank: 0.014 };
     }
     if (prevS === 9 && nextS === 10) return { curved: true, dur: 2.4, side: -10.5, up: 3.0, depth: 10.5, bank: -0.018 };
+    if (prevS === 11 && nextS === 12) return { curved: true, dur: 1.85, side: -4.5, up: 3.0, depth: 5.0, bank: -0.014 };
 
     // Clean straight transitions where direct dolly/pullback reads sharpest
     if (prevS === 2 && nextS === 3) return { curved: false, dur: 1.80, side: 0, up: 0, depth: 0, bank: 0 };
@@ -7656,7 +7659,7 @@
       if (!ready) return Promise.resolve({ medianMs: 0, tier: qualityState ? qualityState.tier : 1, tierName: '' });
       var shots = [
         [0, 0], [1, 0], [1, 1], [2, 0], [3, 0], [4, 2], [5, 0], [6, 0],
-        [7, 0], [8, 2], [9, 0], [9, 1], [9, 2], [9, 3], [10, 0], [11, 0]
+        [7, 0], [8, 2], [9, 0], [9, 1], [9, 2], [9, 3], [10, 0], [11, 0], [12, 0]
       ];
       var frameMs = [];
       var idx = 0;
