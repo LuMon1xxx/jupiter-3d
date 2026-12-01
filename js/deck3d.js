@@ -13,7 +13,7 @@
   var scrimEl, barEl, counterEl, hintEl, toastEl, infoEl, overviewEl;
   var introOverlayEl, introVideoEl, introStartHintEl, introFlashEl, introTitleEl;
   var shieldVideoLayerEl, shieldVideoEl;
-  var alienVideoEl, alienMuteBtn, alienReplayBtn, alienBubbleEl;
+  var alienVideoEl, alienBubbleEl;
   var alienFinaleActive = false;
   var alienPlayToken = 0;
   var shieldVideoActive = false;
@@ -178,7 +178,7 @@
       }
     }
     if (!sceneEl) return;
-    var clearSel = '.col-right, .col-left, .missions-deck, .hairline, .accent-rule, h1, h2, .headline, .lead, .body-copy, .muted-copy, .giant-num, .kicker, .mono, ul li, .earth-compare, .earth-dot, .earth-dot-frac, .earth-bar, .word-inner, #s05-bars > div, #s05-bars [data-bar-fill], #s07-groups > div, #s09-track .traj-node, #s10-checks > div, #s10-checks .js-check-pill, .quiz-row, .quiz-ans, #s11-heat-legend, #s11-grs-controls, #s11-pole-controls, #s11-shield-controls, .alien-actor-wrap, .alien-bubble, .alien-footer';
+    var clearSel = '.col-right, .col-left, .missions-deck, .hairline, .accent-rule, h1, h2, .headline, .lead, .body-copy, .muted-copy, .giant-num, .kicker, .mono, ul li, .earth-compare, .earth-dot, .earth-dot-frac, .earth-bar, .word-inner, #s05-bars > div, #s05-bars [data-bar-fill], #s07-groups > div, #s09-track .traj-node, #s10-checks > div, #s10-checks .js-check-pill, .quiz-row, .quiz-ans, #s11-heat-legend, #s11-grs-controls, #s11-pole-controls, #s11-shield-controls, .alien-actor-wrap, .alien-bubble';
     var els = sceneEl.querySelectorAll(clearSel);
     for (var i = 0; i < els.length; i++) {
       var el = els[i];
@@ -861,13 +861,12 @@
         var alienDelay = baseDelay + 0.65;
         var alienWrap = sceneEl.querySelector('.alien-actor-wrap');
         var bubble = sceneEl.querySelector('.alien-bubble');
-        var footer = sceneEl.querySelector('.alien-footer');
         if (bubble) bubble.classList.remove('is-bobbing');
         if (alienWrap) {
           pushHudTween(sceneEl, gsap.fromTo(
             alienWrap,
-            { opacity: 0, y: 54, scale: 0.88 },
-            { opacity: 1, y: 0, scale: 1, duration: 0.68, delay: alienDelay, ease: 'back.out(1.35)', clearProps: 'transform', overwrite: 'auto' }
+            { opacity: 0, y: 120, scale: 0.94 },
+            { opacity: 1, y: 0, scale: 1, duration: 0.76, delay: alienDelay, ease: 'back.out(1.28)', clearProps: 'transform', overwrite: 'auto' }
           ));
         }
         if (bubble) {
@@ -875,18 +874,11 @@
             bubble,
             { opacity: 0, scale: 0.25, x: -16 },
             {
-              opacity: 1, scale: 1, x: 0, duration: 0.56, delay: alienDelay + 0.34, ease: 'back.out(1.75)', clearProps: 'transform', overwrite: 'auto',
+              opacity: 1, scale: 1, x: 0, duration: 0.56, delay: alienDelay + 0.36, ease: 'back.out(1.75)', clearProps: 'transform', overwrite: 'auto',
               onComplete: function () {
                 if (activeIdx === 12) bubble.classList.add('is-bobbing');
               }
             }
-          ));
-        }
-        if (footer) {
-          pushHudTween(sceneEl, gsap.fromTo(
-            footer,
-            { opacity: 0, y: 18 },
-            { opacity: 1, y: 0, duration: 0.52, delay: alienDelay + 0.54, ease: 'power3.out', clearProps: 'transform', overwrite: 'auto' }
           ));
         }
         break;
@@ -2023,6 +2015,17 @@
         if (hintEl) hintEl.classList.add('is-gone');
         return;
       }
+      if (activeIdx === 12 && alienVideoEl) {
+        if (alienVideoEl.muted) {
+          alienVideoEl.muted = false;
+          alienVideoEl.currentTime = 0;
+        }
+        if (alienVideoEl.paused) {
+          var ap = alienVideoEl.play();
+          if (ap && typeof ap.catch === 'function') ap.catch(function () {});
+        }
+        return;
+      }
       nextAction();
     });
 
@@ -2194,11 +2197,6 @@
     });
   }
 
-  function updateAlienMuteBtn() {
-    if (!alienMuteBtn || !alienVideoEl) return;
-    alienMuteBtn.textContent = alienVideoEl.muted ? '🔇 Включить звук' : '🔊 Звук вкл';
-  }
-
   function stopAlienFinale() {
     alienPlayToken++;
     alienFinaleActive = false;
@@ -2221,7 +2219,6 @@
         alienVideoEl.currentTime = 1.5;
       } catch (e) {}
       if (alienBubbleEl) alienBubbleEl.classList.remove('is-bobbing');
-      updateAlienMuteBtn();
       return;
     }
     try {
@@ -2229,14 +2226,12 @@
       alienVideoEl.muted = false;
       alienVideoEl.volume = 0.92;
     } catch (e) {}
-    updateAlienMuteBtn();
     var p = alienVideoEl.play();
     if (p && typeof p.catch === 'function') {
       p.catch(function () {
         if (!alienFinaleActive || token !== alienPlayToken) return;
         try {
           alienVideoEl.muted = true;
-          updateAlienMuteBtn();
           var pm = alienVideoEl.play();
           if (pm && typeof pm.catch === 'function') pm.catch(function () {});
         } catch (e) {}
@@ -2537,35 +2532,10 @@
     shieldVideoLayerEl = document.getElementById('shield-video-layer');
     shieldVideoEl = document.getElementById('shield-video');
     alienVideoEl = document.getElementById('alien-video');
-    alienMuteBtn = document.getElementById('s14-alien-mute');
-    alienReplayBtn = document.getElementById('s14-alien-replay');
     alienBubbleEl = document.getElementById('s14-bubble');
     if (alienVideoEl) {
       alienVideoEl.poster = alienVideoEl.getAttribute('data-poster') || '';
       alienVideoEl.src = alienVideoEl.getAttribute('data-src') || '';
-    }
-    if (alienMuteBtn) {
-      alienMuteBtn.addEventListener('click', function (e) {
-        e.stopPropagation();
-        if (!alienVideoEl) return;
-        alienVideoEl.muted = !alienVideoEl.muted;
-        if (!alienVideoEl.muted && alienVideoEl.paused) {
-          var p = alienVideoEl.play();
-          if (p && typeof p.catch === 'function') p.catch(function () {});
-        }
-        updateAlienMuteBtn();
-      });
-    }
-    if (alienReplayBtn) {
-      alienReplayBtn.addEventListener('click', function (e) {
-        e.stopPropagation();
-        if (!alienVideoEl) return;
-        alienVideoEl.currentTime = 0;
-        alienVideoEl.muted = false;
-        updateAlienMuteBtn();
-        var p = alienVideoEl.play();
-        if (p && typeof p.catch === 'function') p.catch(function () {});
-      });
     }
     if (shieldVideoEl && !forceRealtimeShield) {
       shieldVideoEl.poster = shieldVideoEl.getAttribute('data-poster') || '';

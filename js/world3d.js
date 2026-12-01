@@ -107,6 +107,8 @@
   var cutawayLayerRings = [], cutawayProbeMesh, cutawayProbeLayerIdx = 0, cutawayCalloutLabel = '1 БАР · 0 КМ';
   var calloutEl, calloutTextEl;
   var earthPinEl, earthPinTextEl;
+  var alienClipEl, alienWrapEl, alienBubbleHostEl;
+  var lastAlienClipPoly = '';
   var tmpEarthPinVec = typeof THREE !== 'undefined' ? new THREE.Vector3() : null;
   var pinAEl, pinATextEl, pinBEl, pinBTextEl;
   var sl9ScarsGroup, sl9ScarMats = [];
@@ -224,6 +226,15 @@
   var moonArcScale = 1.0;
   var tmpProjVec = typeof THREE !== 'undefined' ? new THREE.Vector3() : null;
   var tmpProjVecB = typeof THREE !== 'undefined' ? new THREE.Vector3() : null;
+  var tmpLimbU = typeof THREE !== 'undefined' ? new THREE.Vector3() : null;
+  var tmpLimbV = typeof THREE !== 'undefined' ? new THREE.Vector3() : null;
+  var tmpLimbN = typeof THREE !== 'undefined' ? new THREE.Vector3() : null;
+  var tmpLimbRef = typeof THREE !== 'undefined' ? new THREE.Vector3() : null;
+  var tmpLimbW = typeof THREE !== 'undefined' ? new THREE.Vector3() : null;
+  var limbPts = [];
+  for (var lpInit = 0; lpInit < 72; lpInit++) {
+    limbPts.push({ x: 0, y: 0 });
+  }
 
   // Lighting, Post-FX, Quality & Zero-Allocation Render-Loop Scratch State
   var sunLightRef, fillLight, rimLight, hemiLight;
@@ -4951,6 +4962,134 @@
     el.classList.add('is-visible');
   }
 
+  function updateAlienHorizonOcclusion() {
+    if (!alienClipEl) {
+      alienClipEl = document.getElementById('s14-alien-clip');
+      alienWrapEl = document.getElementById('s14-alien-wrap');
+      alienBubbleHostEl = document.getElementById('s14-bubble');
+    }
+    if (!alienClipEl || !camera || !jupiterGroup || !tmpLimbW) return;
+    if (currentScene !== 12) {
+      if (lastAlienClipPoly !== '') {
+        alienClipEl.style.clipPath = '';
+        alienClipEl.style.webkitClipPath = '';
+        lastAlienClipPoly = '';
+      }
+      return;
+    }
+
+    var width = window.innerWidth || 1;
+    var height = window.innerHeight || 1;
+    if (Math.abs(camera.aspect - width / height) > 0.0005) {
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+    }
+    camera.updateMatrixWorld();
+
+    var a = 10.01, b = 9.36, c = 10.01;
+    var cx = jupiterGroup.position.x;
+    var cy = jupiterGroup.position.y;
+    var cz = jupiterGroup.position.z;
+
+    var dx = camera.position.x - cx;
+    var dy = camera.position.y - cy;
+    var dz = camera.position.z - cz;
+    var qx = dx / a, qy = dy / b, qz = dz / c;
+    var qLen = Math.hypot(qx, qy, qz);
+    if (qLen <= 1.02) return;
+
+    var nx = qx / qLen, ny = qy / qLen, nz = qz / qLen;
+    var cDist = 1 / qLen;
+    var radS = Math.sqrt(Math.max(0, 1 - cDist * cDist));
+
+    tmpLimbN.set(nx, ny, nz);
+    if (Math.abs(ny) < 0.9) tmpLimbRef.set(0, 1, 0);
+    else tmpLimbRef.set(1, 0, 0);
+    tmpLimbU.crossVectors(tmpLimbRef, tmpLimbN).normalize();
+    tmpLimbV.crossVectors(tmpLimbN, tmpLimbU);
+
+    var nPts = limbPts.length;
+    for (var i = 0; i < nPts; i++) {
+      var ang = (i / nPts) * Math.PI * 2;
+      var ca = Math.cos(ang) * radS;
+      var sa = Math.sin(ang) * radS;
+      var sxUnit = cDist * nx + ca * tmpLimbU.x + sa * tmpLimbV.x;
+      var syUnit = cDist * ny + ca * tmpLimbU.y + sa * tmpLimbV.y;
+      var szUnit = cDist * nz + ca * tmpLimbU.z + sa * tmpLimbV.z;
+      tmpLimbW.set(cx + sxUnit * a, cy + syUnit * b, cz + szUnit * c);
+      tmpLimbW.project(camera);
+      limbPts[i].x = (tmpLimbW.x * 0.5 + 0.5) * width;
+      limbPts[i].y = (-tmpLimbW.y * 0.5 + 0.5) * height;
+    }
+
+    var area = 0;
+    for (var j = 0; j < nPts; j++) {
+      var p1 = limbPts[j];
+      var p2 = limbPts[(j + 1) % nPts];
+      area += p1.x * p2.y - p2.x * p1.y;
+    }
+    if (area > 0) {
+      limbPts.reverse();
+    }
+
+    var bIdx = 0, tIdx = 0;
+    for (var m = 1; m < nPts; m++) {
+      if (limbPts[m].y > limbPts[bIdx].y) bIdx = m;
+      if (limbPts[m].y < limbPts[tIdx].y) tIdx = m;
+    }
+
+    var bottomY = Math.max(height + 120, limbPts[bIdx].y + 120);
+    var parts = [
+      '0px 0px',
+      width.toFixed(1) + 'px 0px',
+      width.toFixed(1) + 'px ' + bottomY.toFixed(1) + 'px',
+      limbPts[bIdx].x.toFixed(1) + 'px ' + bottomY.toFixed(1) + 'px'
+    ];
+    for (var k = 0; k <= nPts; k++) {
+      var pt = limbPts[(bIdx + k) % nPts];
+      parts.push(pt.x.toFixed(1) + 'px ' + pt.y.toFixed(1) + 'px');
+    }
+    parts.push(
+      limbPts[bIdx].x.toFixed(1) + 'px ' + bottomY.toFixed(1) + 'px',
+      '0px ' + bottomY.toFixed(1) + 'px'
+    );
+    var poly = 'polygon(' + parts.join(', ') + ')';
+    if (poly !== lastAlienClipPoly) {
+      lastAlienClipPoly = poly;
+      alienClipEl.style.clipPath = poly;
+      alienClipEl.style.webkitClipPath = poly;
+    }
+
+    var horizonX = limbPts[tIdx].x;
+    var horizonY = limbPts[tIdx].y;
+    var minDim = Math.min(width, height);
+    var alienSize = Math.round(Math.max(200, Math.min(430, minDim * 0.39)));
+    var alienCenterX = horizonX - minDim * 0.145;
+    var alienTop = horizonY - alienSize * 0.77;
+
+    if (alienWrapEl) {
+      var leftPx = Math.round(alienCenterX - alienSize * 0.5) + 'px';
+      var topPx = Math.round(alienTop) + 'px';
+      var sizePx = alienSize + 'px';
+      if (alienWrapEl.style.width !== sizePx) alienWrapEl.style.width = sizePx;
+      if (alienWrapEl.style.height !== sizePx) alienWrapEl.style.height = sizePx;
+      if (alienWrapEl.style.left !== leftPx) alienWrapEl.style.left = leftPx;
+      if (alienWrapEl.style.top !== topPx) alienWrapEl.style.top = topPx;
+    }
+    if (alienBubbleHostEl) {
+      var bubbleLeftPx, bubbleTopPx;
+      if (width <= 720) {
+        bubbleLeftPx = Math.round(width * 0.09) + 'px';
+        bubbleTopPx = Math.max(24, Math.round(alienTop - Math.max(105, minDim * 0.22))) + 'px';
+      } else {
+        bubbleLeftPx = Math.round(alienCenterX + alienSize * 0.45) + 'px';
+        bubbleTopPx = Math.round(alienTop + alienSize * 0.19) + 'px';
+      }
+      if (alienBubbleHostEl.style.left !== bubbleLeftPx) alienBubbleHostEl.style.left = bubbleLeftPx;
+      if (alienBubbleHostEl.style.top !== bubbleTopPx) alienBubbleHostEl.style.top = bubbleTopPx;
+    }
+  }
+
   function updateMissionHighlight() {
     var a = layerRig.missionsAlpha;
     for (var i = 0; i < missionLines.length; i++) {
@@ -5445,6 +5584,15 @@
       camRig.arcY = 0;
       camRig.arcZ = 0;
       smoothDriftScale = (currentScene === 0) ? 0.22 : 1.0;
+      if (currentScene === 12 && camera && jupiterGroup) {
+        jupiterGroup.position.set(0, 0, 0);
+        jupiterGroup.scale.setScalar(1.0);
+        camera.position.set(camRig.px, camRig.py, camRig.pz);
+        camera.lookAt(camRig.tx, camRig.ty, camRig.tz);
+        camera.fov = camRig.fov;
+        camera.updateProjectionMatrix();
+        updateAlienHorizonOcclusion();
+      }
     } else {
       gsap.killTweensOf(camRig);
       var fromV = new THREE.Vector3(camRig.px, camRig.py, camRig.pz);
@@ -7498,6 +7646,9 @@
         calloutEl.classList.remove('is-visible');
       }
     }
+
+    // Project Slide 13 Jupiter limb occlusion & horizon anchor
+    updateAlienHorizonOcclusion();
 
     renderMain();
     rafId = requestAnimationFrame(renderFrame);
