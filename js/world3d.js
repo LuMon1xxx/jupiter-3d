@@ -10,7 +10,16 @@
   var currentStep = 0;
   var highContrastMode = false;
 
-  var INTRO_DURATION = 21.80;
+  var INTRO_ACT1_END = 5.60;
+  var INTRO_BEAT_DUR = 3.30;
+  var INTRO_TRANS_DUR = 1.60;
+  var INTRO_ACT2_END = INTRO_ACT1_END + 7 * INTRO_BEAT_DUR;
+  var INTRO_ACT3_END = 36.10;
+  var INTRO_ACT4A_END = 37.75;
+  var INTRO_DURATION = 40.00;
+  var PARADE_SUN_POS = [-33.5, 0.5, -24.0];
+  var PARADE_JUP_END = [8.4, -1.55, 2.2];
+  var PARADE_JUP_R = 3.55;
   var urlSearch = (typeof window !== 'undefined' && window.location && window.location.search) ? window.location.search : '';
   var cinemaMode = urlSearch.indexOf('cinema=1') !== -1;
   var offlineRenderMode = urlSearch.indexOf('offline=1') !== -1;
@@ -56,7 +65,7 @@
     sunInt: 1.52,
     thermalInt: 0.0,
     cutawayR: 9.95,
-    titleY: 10.22,
+    titleY: 10.65,
     titleAlpha: 1.0,
     arcY: 0,
     arcZ: 0
@@ -85,7 +94,8 @@
     polesAlpha: 0,
     heatAlpha: 0,
     sl9Alpha: 0,
-    dustAlpha: 0
+    dustAlpha: 0,
+    scaleAlpha: 0
   };
 
   // Scene objects
@@ -96,9 +106,23 @@
   var jupiterCutawayGroup, cutWedgeMesh, galileoBeacon, cutawayCoreMesh, cutawayCoreGlow, dynamoPoints;
   var cutawayLayerRings = [], cutawayProbeMesh, cutawayProbeLayerIdx = 0, cutawayCalloutLabel = '1 БАР · 0 КМ';
   var calloutEl, calloutTextEl;
+  var earthPinEl, earthPinTextEl;
+  var tmpEarthPinVec = typeof THREE !== 'undefined' ? new THREE.Vector3() : null;
   var pinAEl, pinATextEl, pinBEl, pinBTextEl;
   var sl9ScarsGroup, sl9ScarMats = [];
-  var titleMesh, titleMat;
+  var titleMesh, titleMat, titleCanvas, titleTex;
+  var massScaleGroup, scaleBeamGroup, scaleLeftPan, scaleRightPan, scalePointerPivot, scaleRightJupAnchor;
+  var scaleLeftWave, scaleRightWave, scaleVerdictMesh, scaleVerdictMat;
+  var scalePointLightA, scalePointLightB;
+  var scalePlanets = [], scaleDynamicMats = [];
+  var SCALE_DURATION = 5.80;
+  var SCALE_JUP_R = 2.35;          // hero Jupiter equatorial radius on scale (jupiterGroup.scale = 0.235)
+  var SCALE_JUP_FACTOR = 0.235;    // SCALE_JUP_R / 10.0
+  var scaleMovie = { t: 5.80 };
+  var scaleFromPan = false;        // true during Replay so hero Jupiter smoothly lifts off pan first
+  var scaleTween = null;
+  var tmpScaleJupPos = new THREE.Vector3();
+  var tmpScaleHoverPos = new THREE.Vector3();
   var earthGroup, earthMesh, earthCloudsMesh, earthAtmo;
   var sunGroup, sunShaderMat, sunHalo;
   var lightBeamLine;
@@ -115,7 +139,7 @@
   var polarVortexGroup, polarNorthGroup, polarSouthGroup, polarCycloneSpinners = [];
   var polarNorthPin, polarSouthPin;
   var poleMode = 'north';
-  var heatFlowGroup, heatRays = [], heatOutArrows = [], heatEmberPoints, heatEmberPositions, heatEmberSeeds = [];
+  var heatFlowGroup, heatRays = [], heatOutArrows = [], heatEmberPoints, heatEmberPositions, heatEmberSeeds = [], heatAuraSprite, heatWaveRings = [];
   var shieldMovieGroup, cometGroup, cometRockMesh, cometComaSprite, cometTailSprites = [], cometTailPoints, cometTailPos;
   var cometSplitFrags = [], shieldEarthGroup, shieldEarthMesh, shieldEarthClouds, shieldEarthAtmo, shEarthMat;
   var dangerPathLine, deflectPathLine, cometFullCurve;
@@ -133,54 +157,55 @@
   var introParadeAtmoMats = [], introFlyAtmoMats = [];
   var introStarfield, introSpeedDust, introParadeArcs = [], introSunRaysMesh, introParadeSunRaysMesh;
   var cinemaPost = null;
-  var introTexMap = {}, introSaturnRingTex, introUranusRingTex;
+  var introTexMap = {}, introSaturnRingTex, introUranusRingTex, introNeptuneRingTex, introEmptyNightTex;
   var introState = 'done';
   var introRig = { t: 0 };
   var introTween = null;
   var introOnDone = null;
   var introOverlayEl, introTitleEl, introHintEl, introFlashEl;
+  var introCardEl, introCardIdxEl, introCardTagEl, introCardNameEl, introCardGhostEl, introCardTypedEl, introCardCursorEl;
   var INTRO_MONTAGE_PLANETS = [
     {
-      key: 'mercury', label: 'МЕРКУРИЙ', radius: 4.2, ring: null, atmo: [0.60, 0.78, 0.92], bump: 1.35, isEarth: 0.0,
-      pos: [0.0, -0.3, 0.0], atmoGain: 0.62, specGain: 0.0, amb: 0.018, termWarmth: 0.0, detailMix: 0.15, spinBase: 0.4, spinRate: 0.06,
-      cam0: [0.0, 1.4, 15.8], cam1: [0.8, 1.0, 14.0], look0: [0.0, -0.2, 0.0], look1: [0.0, -0.2, 0.0],
-      sun0: [0.68, 0.60, -0.28], sun1: [0.80, 0.48, -0.10]
+      key: 'mercury', label: 'МЕРКУРИЙ', radius: 2.40, ring: null, atmo: [0.62, 0.76, 0.88], bump: 1.55, isEarth: 0.0,
+      tag: 'КАМЕННЫЙ МИР', accent: '#9EC5E6',
+      desc: 'Ближайшая к Солнцу планета. Перепад температур — до 600 °C.',
+      atmoGain: 0.24, specGain: 0.0, amb: 0.012, termWarmth: 0.0, detailMix: 0.12, spinBase: 0.35, spinRate: 0.14, sunDir: [0.76, 0.34, 0.55]
     },
     {
-      key: 'venus', label: 'ВЕНЕРА', radius: 5.0, ring: null, atmo: [1.00, 0.76, 0.34], bump: 0.72, isEarth: 0.0,
-      pos: [1.8, -0.25, 0.0], atmoGain: 0.85, specGain: 0.0, amb: 0.020, termWarmth: 0.14, detailMix: 0.58, spinBase: 1.1, spinRate: 0.08,
-      cam0: [-3.6, 0.5, 17.8], cam1: [-2.0, 0.25, 16.0], look0: [0.9, -0.25, 0.0], look1: [0.9, -0.25, 0.0],
-      sun0: [0.78, 0.22, -0.42], sun1: [0.64, 0.26, -0.26]
+      key: 'venus', label: 'ВЕНЕРА', radius: 2.40, ring: null, atmo: [1.00, 0.76, 0.34], bump: 0.65, isEarth: 0.0,
+      tag: 'ПАРНИКОВЫЙ МИР', accent: '#F6B969',
+      desc: 'Самая горячая планета: +465 °C под плотным слоем облаков.',
+      atmoGain: 0.96, specGain: 0.0, amb: 0.014, termWarmth: 0.18, detailMix: 0.58, spinBase: 1.00, spinRate: 0.16, sunDir: [0.72, 0.16, 0.67]
     },
     {
-      key: 'earth', label: 'ЗЕМЛЯ', radius: 4.9, ring: null, atmo: [0.22, 0.68, 1.00], bump: 0.60, isEarth: 1.0,
-      pos: [0.6, -0.15, 0.0], atmoGain: 1.12, specGain: 0.85, amb: 0.022, termWarmth: 0.05, detailMix: 0.0, spinBase: -0.65, spinRate: 0.05,
-      cam0: [-3.2, 0.4, 16.8], cam1: [-1.4, 0.7, 15.2], look0: [0.6, -0.15, 0.0], look1: [0.6, -0.15, 0.0],
-      sun0: [0.94, 0.18, -0.22], sun1: [0.84, 0.16, 0.40]
+      key: 'earth', label: 'ЗЕМЛЯ', radius: 2.40, ring: null, atmo: [0.22, 0.68, 1.00], bump: 0.60, isEarth: 1.0,
+      tag: 'ОБИТАЕМЫЙ МИР', accent: '#59B8FF',
+      desc: 'Наш дом — единственная известная планета с океанами и жизнью.',
+      atmoGain: 1.18, specGain: 0.92, amb: 0.012, termWarmth: 0.08, detailMix: 0.0, spinBase: -0.72, spinRate: 0.12, sunDir: [0.76, 0.18, 0.62]
     },
     {
-      key: 'mars', label: 'МАРС', radius: 9.2, ring: null, atmo: [0.88, 0.58, 0.42], bump: 1.25, isEarth: 0.0,
-      pos: [0.0, -6.4, 0.0], atmoGain: 0.88, specGain: 0.0, amb: 0.022, termWarmth: 0.10, detailMix: 0.20, spinBase: 0.9, spinRate: 0.04,
-      cam0: [-3.2, 2.2, 15.4], cam1: [1.8, 2.5, 14.4], look0: [0.0, 0.4, 0.0], look1: [0.0, 0.4, 0.0],
-      sun0: [-0.76, 0.52, -0.34], sun1: [-0.52, 0.58, -0.06]
+      key: 'mars', label: 'МАРС', radius: 2.40, ring: null, atmo: [0.94, 0.56, 0.36], bump: 1.45, isEarth: 0.0,
+      tag: 'КРАСНАЯ ПЛАНЕТА', accent: '#F08358',
+      desc: 'Холодная ржавая пустыня с вулканом Олимп высотой 22 км.',
+      atmoGain: 0.82, specGain: 0.0, amb: 0.012, termWarmth: 0.16, detailMix: 0.20, spinBase: 0.78, spinRate: 0.13, sunDir: [0.74, 0.34, 0.58]
     },
     {
-      key: 'saturn', label: 'САТУРН', radius: 3.9, ring: 'saturn', atmo: [0.96, 0.82, 0.58], bump: 0.28, isEarth: 0.0,
-      pos: [0.0, -0.2, 0.0], atmoGain: 0.55, specGain: 0.0, amb: 0.018, termWarmth: 0.04, detailMix: 0.30, spinBase: 0.3, spinRate: 0.07,
-      cam0: [-2.6, 1.35, 15.6], cam1: [-1.1, 1.80, 14.0], look0: [0.0, -0.2, 0.0], look1: [0.0, -0.2, 0.0],
-      sun0: [-0.74, -0.46, 0.42], sun1: [-0.62, -0.44, 0.56]
+      key: 'saturn', label: 'САТУРН', radius: 2.40, ring: 'saturn', atmo: [0.96, 0.82, 0.58], bump: 0.12, isEarth: 0.0,
+      tag: 'ГАЗОВЫЙ ГИГАНТ', accent: '#F0CE8B',
+      desc: 'Украшен гигантскими ледяными кольцами шириной 280 000 км.',
+      atmoGain: 0.54, specGain: 0.0, amb: 0.012, termWarmth: 0.05, detailMix: 0.06, spinBase: 0.30, spinRate: 0.16, sunDir: [0.68, 0.24, 0.69]
     },
     {
-      key: 'uranus', label: 'УРАН', radius: 3.8, ring: 'uranus', atmo: [0.46, 0.90, 1.00], bump: 0.22, isEarth: 0.0,
-      pos: [0.0, -0.2, 0.0], atmoGain: 0.72, specGain: 0.0, amb: 0.018, termWarmth: 0.0, detailMix: 0.26, spinBase: 0.5, spinRate: 0.06,
-      cam0: [2.0, -0.4, 15.6], cam1: [0.3, 0.3, 14.2], look0: [0.0, -0.2, 0.0], look1: [0.0, -0.2, 0.0],
-      sun0: [0.86, 0.24, -0.36], sun1: [0.74, 0.28, 0.14]
+      key: 'uranus', label: 'УРАН', radius: 2.40, ring: 'uranus', atmo: [0.44, 0.90, 1.00], bump: 0.22, isEarth: 0.0,
+      tag: 'ЛЕДЯНОЙ ГИГАНТ', accent: '#76E2F5',
+      desc: 'Вращается почти лёжа на боку под наклоном 98° к своей орбите.',
+      atmoGain: 0.80, specGain: 0.0, amb: 0.012, termWarmth: 0.0, detailMix: 0.30, spinBase: 0.50, spinRate: 0.15, sunDir: [0.78, 0.20, 0.59]
     },
     {
-      key: 'neptune', label: 'НЕПТУН', radius: 8.8, ring: 'neptune', atmo: [0.24, 0.72, 1.00], bump: 0.36, isEarth: 0.0,
-      pos: [3.6, -4.8, 0.0], atmoGain: 1.08, specGain: 0.0, amb: 0.020, termWarmth: 0.0, detailMix: 0.78, spinBase: 1.4, spinRate: 0.05,
-      cam0: [-2.5, 1.8, 15.4], cam1: [-0.4, 1.2, 14.4], look0: [1.5, -1.4, 0.0], look1: [1.5, -1.4, 0.0],
-      sun0: [-0.72, 0.54, -0.36], sun1: [-0.58, 0.58, -0.14]
+      key: 'neptune', label: 'НЕПТУН', radius: 2.40, ring: 'neptune', atmo: [0.24, 0.72, 1.00], bump: 0.38, isEarth: 0.0,
+      tag: 'ЛЕДЯНОЙ ГИГАНТ', accent: '#5E9EFF',
+      desc: 'Самая далёкая планета системы, где дуют ветры быстрее 2 100 км/ч.',
+      atmoGain: 1.12, specGain: 0.0, amb: 0.012, termWarmth: 0.0, detailMix: 0.78, spinBase: 1.35, spinRate: 0.15, sunDir: [0.72, 0.26, 0.64]
     }
   ];
 
@@ -199,6 +224,161 @@
   var moonArcScale = 1.0;
   var tmpProjVec = typeof THREE !== 'undefined' ? new THREE.Vector3() : null;
   var tmpProjVecB = typeof THREE !== 'undefined' ? new THREE.Vector3() : null;
+
+  // Lighting, Post-FX, Quality & Zero-Allocation Render-Loop Scratch State
+  var sunLightRef, fillLight, rimLight, hemiLight;
+  var post = null;
+  var pendingResize = true;
+  var contextLost = false;
+  var atmoMats = [];
+  var glowTexCache = {};
+  var onResizeHandler, onPointerMoveHandler, onPointerResetHandler, onContextLostHandler, onContextRestoredHandler, onVisibilityChangeHandler;
+
+  var urlParams = (typeof URLSearchParams !== 'undefined' && urlSearch) ? new URLSearchParams(urlSearch) : null;
+  var urlQuality = urlParams ? (urlParams.get('quality') || '').toLowerCase() : '';
+  var urlScale = urlParams && urlParams.get('scale') ? parseFloat(urlParams.get('scale')) : 0;
+  var stressMs = urlParams && urlParams.get('stress') ? Math.max(0, Math.min(200, parseFloat(urlParams.get('stress')) || 0)) : 0;
+
+  var QUALITY_TIERS = [
+    { name: 'Кино', msaa: 4, bloomLevels: 5, ca: 0.0018, grain: 0.022, shadowSize: 2048, maxScale: 1.0, maxPixels: 8.3e6 },
+    { name: 'Высокое', msaa: 2, bloomLevels: 4, ca: 0.0010, grain: 0.016, shadowSize: 2048, maxScale: 1.0, maxPixels: 2.6e6 },
+    { name: 'Среднее', msaa: 0, bloomLevels: 3, ca: 0.0, grain: 0.010, shadowSize: 1024, maxScale: 0.85, maxPixels: 1.55e6 },
+    { name: 'Экономное', msaa: 0, bloomLevels: 0, ca: 0.0, grain: 0.0, shadowSize: 0, maxScale: 0.72, maxPixels: 1.05e6 }
+  ];
+  var qualityState = null;
+
+  var hasThree = typeof THREE !== 'undefined';
+  var moonShadowUniform = hasThree
+    ? [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()]
+    : [];
+  var tmpV1 = hasThree ? new THREE.Vector3() : null;
+  var tmpV2 = hasThree ? new THREE.Vector3() : null;
+  var tmpV3 = hasThree ? new THREE.Vector3() : null;
+  var tmpV4 = hasThree ? new THREE.Vector3() : null;
+  var tmpV5 = hasThree ? new THREE.Vector3() : null;
+  var tmpV6 = hasThree ? new THREE.Vector3() : null;
+  var tmpRightV = hasThree ? new THREE.Vector3() : null;
+  var tmpUpV = hasThree ? new THREE.Vector3(0, 1, 0) : null;
+  var tmpChasePos = hasThree ? new THREE.Vector3() : null;
+  var tmpChaseLook = hasThree ? new THREE.Vector3() : null;
+  var tmpWideLook = hasThree ? new THREE.Vector3() : null;
+  var tmpImpPos = hasThree ? new THREE.Vector3() : null;
+  var tmpFinalPos = hasThree ? new THREE.Vector3() : null;
+  var tmpFinalLook = hasThree ? new THREE.Vector3() : null;
+  var tmpBackTan = hasThree ? new THREE.Vector3() : null;
+  var tmpV2_size = hasThree ? new THREE.Vector2() : null;
+  var tmpPuffCol = hasThree ? new THREE.Color() : null;
+  var PUFF_C0 = hasThree ? new THREE.Color(0xFFF3C4) : null;
+  var PUFF_C1 = hasThree ? new THREE.Color(0xFF7B1C) : null;
+  var PUFF_C2 = hasThree ? new THREE.Color(0xB82A0A) : null;
+  var PUFF_C3 = hasThree ? new THREE.Color(0x3A160E) : null;
+  var WIDE_POS = hasThree ? new THREE.Vector3(-2.0, 11.5, 90.0) : null;
+  var WIDE_LOOK_TGT = hasThree ? new THREE.Vector3(7.0, -1.5, 10.0) : null;
+  var IMP_LOOK = hasThree ? new THREE.Vector3(-1.0, -1.8, 3.0) : null;
+  var BARY_VEC = hasThree ? new THREE.Vector3(BARY_PIVOT.x, BARY_PIVOT.y, BARY_PIVOT.z) : null;
+  var HEAT_PIN_A = hasThree ? new THREE.Vector3(-12.6, 3.1, 1.5) : null;
+  var HEAT_PIN_B = hasThree ? new THREE.Vector3(0.5, 13.3, 1.5) : null;
+  var shieldEndPose = null;
+  var cometStA = hasThree ? { pos: new THREE.Vector3(), tan: new THREE.Vector3(), s: 0 } : null;
+  var cometStB = hasThree ? { pos: new THREE.Vector3(), tan: new THREE.Vector3(), s: 0 } : null;
+  var cometStC = hasThree ? { pos: new THREE.Vector3(), tan: new THREE.Vector3(), s: 0 } : null;
+  var cometStD = hasThree ? { pos: new THREE.Vector3(), tan: new THREE.Vector3(), s: 0 } : null;
+
+  var camSm = hasThree
+    ? { init: false, pos: new THREE.Vector3(), vel: new THREE.Vector3(), look: new THREE.Vector3(), lookVel: new THREE.Vector3(), fov: 38, fovVel: 0 }
+    : { init: false, fov: 38, fovVel: 0 };
+
+  function cineEase(t) {
+    return t * t * t * (t * (t * 6 - 15) + 10);
+  }
+
+  function smoothDampScalar(cur, velObj, key, target, smoothTime, dt) {
+    var st = Math.max(0.0001, smoothTime);
+    var omega = 2.0 / st;
+    var x = omega * dt;
+    var exp = 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x);
+    var change = cur - target;
+    var temp = (velObj[key] + omega * change) * dt;
+    velObj[key] = (velObj[key] - omega * temp) * exp;
+    return target + (change + temp) * exp;
+  }
+
+  function smoothDampV(cur, vel, target, smoothTime, dt) {
+    var st = Math.max(0.0001, smoothTime);
+    var omega = 2.0 / st;
+    var x = omega * dt;
+    var exp = 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x);
+    var cx = cur.x - target.x, cy = cur.y - target.y, cz = cur.z - target.z;
+    var tx = (vel.x + omega * cx) * dt;
+    var ty = (vel.y + omega * cy) * dt;
+    var tz = (vel.z + omega * cz) * dt;
+    vel.x = (vel.x - omega * tx) * exp;
+    vel.y = (vel.y - omega * ty) * exp;
+    vel.z = (vel.z - omega * tz) * exp;
+    cur.set(target.x + (cx + tx) * exp, target.y + (cy + ty) * exp, target.z + (cz + tz) * exp);
+  }
+
+  function applyOceanGlint(mat) {
+    mat.customProgramCacheKey = function () { return 'oceanGlint'; };
+    mat.onBeforeCompile = function (shader) {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\n' +
+        'float oceanMask = smoothstep(0.015, 0.09, diffuseColor.b - max(diffuseColor.r, diffuseColor.g * 0.85));\n' +
+        'roughnessFactor = mix(roughnessFactor, 0.22, oceanMask);'
+      );
+    };
+    return mat;
+  }
+
+  function makeFresnelAtmoMaterial(colorHex, gain) {
+    var mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Color(colorHex) },
+        uOpacity: { value: 0.0 },
+        uSunDir: { value: new THREE.Vector3(0.5, 0.4, 0.7).normalize() },
+        uGain: { value: gain !== undefined ? gain : 3.0 }
+      },
+      vertexShader: [
+        'varying vec3 vNormalW;',
+        'varying vec3 vViewW;',
+        'void main() {',
+        '  vec4 wp = modelMatrix * vec4(position, 1.0);',
+        '  vNormalW = normalize(mat3(modelMatrix) * normal);',
+        '  vViewW = normalize(cameraPosition - wp.xyz);',
+        '  gl_Position = projectionMatrix * viewMatrix * wp;',
+        '}'
+      ].join('\n'),
+      fragmentShader: [
+        'uniform vec3 uColor;',
+        'uniform float uOpacity;',
+        'uniform vec3 uSunDir;',
+        'uniform float uGain;',
+        'varying vec3 vNormalW;',
+        'varying vec3 vViewW;',
+        'void main() {',
+        '  vec3 N = normalize(vNormalW);',
+        '  vec3 V = normalize(vViewW);',
+        '  float ndv = clamp(dot(N, V), 0.0, 1.0);',
+        '  float fr = pow(1.0 - ndv, 2.6);',
+        '  float lit = 0.25 + 0.75 * smoothstep(-0.35, 0.60, dot(N, normalize(uSunDir)));',
+        '  float a = clamp(fr * lit * uGain * uOpacity, 0.0, 1.0);',
+        '  gl_FragColor = vec4(uColor, a);',
+        '}'
+      ].join('\n'),
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      side: THREE.FrontSide,
+      depthWrite: false
+    });
+    Object.defineProperty(mat, 'opacity', {
+      get: function () { return mat.uniforms ? mat.uniforms.uOpacity.value : 0; },
+      set: function (v) { if (mat.uniforms) mat.uniforms.uOpacity.value = v; },
+      configurable: true
+    });
+    atmoMats.push(mat);
+    return mat;
+  }
 
   // Great Red Spot coordinates on Solarsystemscope_texture_8k_jupiter.jpg (u ~ 0.384, lat ~ -21.5 deg)
   var GRS_PHI = 0.384 * Math.PI * 2;
@@ -259,6 +439,8 @@
   }
 
   function makeGlowTexture(innerRgba, midRgba) {
+    var cacheKey = innerRgba + '|' + midRgba;
+    if (glowTexCache[cacheKey]) return glowTexCache[cacheKey];
     var c = document.createElement('canvas');
     c.width = 256;
     c.height = 256;
@@ -271,6 +453,7 @@
     g.fillRect(0, 0, 256, 256);
     var t = new THREE.CanvasTexture(c);
     t.encoding = THREE.sRGBEncoding;
+    glowTexCache[cacheKey] = t;
     return t;
   }
 
@@ -444,64 +627,92 @@
     return t;
   }
 
-  // Sleek Dune / Interstellar concentric curved "ЮПИТЕР" (Option 1A)
-  function makeTitleTexture() {
-    var c = document.createElement('canvas');
-    c.width = 2048;
-    c.height = 768;
+  // Bold 3-row stacked cosmic poster "ЮПИТЕР" tucked behind Jupiter's limb
+  function drawTitleCanvas(c) {
     var g = c.getContext('2d');
-    g.clearRect(0, 0, c.width, c.height);
+    var w = c.width, h = c.height;
+    g.clearRect(0, 0, w, h);
 
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.font = '500 176px "Manrope", "Segoe UI", Arial, sans-serif';
 
+    var rowFont = '400 318px "Russo One", "Manrope", "Segoe UI", sans-serif';
     var word = 'ЮПИТЕР';
-    var widths = [];
-    var track = 62;
-    var pairTweak = [5, 0, -4, -7, 2, 0];
-    var totalW = 0;
-    for (var k = 0; k < word.length; k++) {
-      var cw = g.measureText(word[k]).width;
-      widths.push(cw);
-      totalW += cw + (k < word.length - 1 ? track + pairTweak[k] : 0);
-    }
 
-    var cx = 1024;
-    var rArc = 1320;
-    var cy = 348 + rArc;
-
-    var cursor = -totalW * 0.5;
-    for (var i = 0; i < word.length; i++) {
-      var charCenter = cursor + widths[i] * 0.5;
-      var ang = charCenter / rArc;
-      var px = cx + rArc * Math.sin(ang);
-      var py = cy - rArc * Math.cos(ang);
-
+    function drawPosterWord(yCenter, mode) {
       g.save();
-      g.translate(px, py);
-      g.rotate(ang);
-
-      var tGrad = g.createLinearGradient(0, -96, 0, 96);
-      tGrad.addColorStop(0.00, '#FFFFFF');
-      tGrad.addColorStop(0.42, '#F9F2E7');
-      tGrad.addColorStop(0.78, '#DFC8A6');
-      tGrad.addColorStop(1.00, '#B89872');
-
-      g.shadowColor = 'rgba(0, 0, 0, 0.68)';
-      g.shadowBlur = 14;
-      g.shadowOffsetY = 5;
-      g.fillStyle = tGrad;
-      g.fillText(word[i], 0, 0);
+      g.translate(w * 0.5, yCenter);
+      g.scale(1.16, 1.0);
+      g.font = rowFont;
+      var track = 20;
+      var cws = [];
+      var totalW = 0;
+      for (var i = 0; i < word.length; i++) {
+        var cw = g.measureText(word[i]).width;
+        cws.push(cw);
+        totalW += cw + (i < word.length - 1 ? track : 0);
+      }
+      var curX = -totalW * 0.5;
+      for (var k = 0; k < word.length; k++) {
+        var cx = curX + cws[k] * 0.5;
+        if (mode === 'outline') {
+          g.shadowColor = 'rgba(255, 224, 175, 0.26)';
+          g.shadowBlur = 14;
+          g.lineWidth = 6.2;
+          g.lineJoin = 'round';
+          g.strokeStyle = 'rgba(246, 242, 234, 0.90)';
+          g.strokeText(word[k], cx, 0);
+        } else if (mode === 'solid') {
+          var grad = g.createLinearGradient(0, -145, 0, 145);
+          grad.addColorStop(0.00, '#FFFFFF');
+          grad.addColorStop(0.54, '#F7EFE2');
+          grad.addColorStop(1.00, '#DFC398');
+          g.shadowColor = 'rgba(0, 0, 0, 0.72)';
+          g.shadowBlur = 18;
+          g.shadowOffsetY = 6;
+          g.fillStyle = grad;
+          g.fillText(word[k], cx, 0);
+        } else {
+          var gradLow = g.createLinearGradient(0, -145, 0, 145);
+          gradLow.addColorStop(0.00, 'rgba(240, 235, 226, 0.90)');
+          gradLow.addColorStop(1.00, 'rgba(176, 194, 214, 0.78)');
+          g.shadowColor = 'rgba(0, 0, 0, 0.72)';
+          g.shadowBlur = 18;
+          g.fillStyle = gradLow;
+          g.fillText(word[k], cx, 0);
+        }
+        curX += cws[k] + track;
+      }
       g.restore();
-
-      cursor += widths[i] + track + (i < word.length - 1 ? pairTweak[i] : 0);
     }
 
-    var t = new THREE.CanvasTexture(c);
-    t.encoding = THREE.sRGBEncoding;
-    t.anisotropy = cinemaMode ? 16 : 4;
-    return t;
+    drawPosterWord(232, 'outline');
+    drawPosterWord(528, 'solid');
+    drawPosterWord(824, 'lower');
+  }
+
+  function makeTitleTexture() {
+    titleCanvas = document.createElement('canvas');
+    titleCanvas.width = 2048;
+    titleCanvas.height = 1024;
+    drawTitleCanvas(titleCanvas);
+
+    titleTex = new THREE.CanvasTexture(titleCanvas);
+    titleTex.encoding = THREE.sRGBEncoding;
+    titleTex.anisotropy = cinemaMode ? 16 : 4;
+
+    if (typeof document !== 'undefined' && document.fonts && document.fonts.load) {
+      Promise.all([
+        document.fonts.load('400 318px "Russo One"'),
+        document.fonts.ready,
+      ]).then(function () {
+        if (titleCanvas && titleTex) {
+          drawTitleCanvas(titleCanvas);
+          titleTex.needsUpdate = true;
+        }
+      }).catch(function () {});
+    }
+    return titleTex;
   }
 
   // Swirling multi-arm hurricane spiral texture for Slide 11 Polar Cyclones
@@ -749,7 +960,7 @@
   }
 
   // Physically-linear photographic Jupiter shader (fixed double-gamma!) + integrated Juno JIRAM infrared glow
-  function createJupiterShaderMaterial(mapTex, opacityVal) {
+  function createJupiterShaderMaterial(mapTex, opacityVal, skipRegister) {
     if (mapTex) {
       mapTex.wrapS = THREE.RepeatWrapping;
       mapTex.wrapT = THREE.ClampToEdgeWrapping;
@@ -762,15 +973,18 @@
         uOpacity: { value: opacityVal !== undefined ? opacityVal : 1.0 },
         uBoost: { value: 1.0 },
         uThermal: { value: 0.0 },
-        uTime: { value: 0.0 }
+        uTime: { value: 0.0 },
+        uMoons: { value: moonShadowUniform }
       },
       vertexShader: [
         'varying vec2 vUv;',
         'varying vec3 vNormalWorld;',
         'varying vec3 vViewDir;',
+        'varying vec3 vWorldPos;',
         'void main() {',
         '  vUv = uv;',
         '  vec4 worldPos = modelMatrix * vec4(position, 1.0);',
+        '  vWorldPos = worldPos.xyz;',
         '  vNormalWorld = normalize(mat3(modelMatrix) * normal);',
         '  vViewDir = normalize(cameraPosition - worldPos.xyz);',
         '  gl_Position = projectionMatrix * viewMatrix * worldPos;',
@@ -784,9 +998,11 @@
         'uniform float uBoost;',
         'uniform float uThermal;',
         'uniform float uTime;',
+        'uniform vec4 uMoons[4];',
         'varying vec2 vUv;',
         'varying vec3 vNormalWorld;',
         'varying vec3 vViewDir;',
+        'varying vec3 vWorldPos;',
         'float lumaFn(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }',
         'void main() {',
         '  vec3 lin = texture2D(uMap, vUv).rgb;',
@@ -803,6 +1019,19 @@
         '  float richL = lumaFn(rich);',
         '  vec3 satCol = clamp(mix(vec3(richL), rich, 1.14), vec3(0.0), vec3(1.0));',
         '  vec3 sunDir = normalize(uSunDir);',
+        '  float moonShade = 1.0;',
+        '  for (int i = 0; i < 4; i++) {',
+        '    vec4 m = uMoons[i];',
+        '    if (m.w > 0.0) {',
+        '      vec3 toM = m.xyz - vWorldPos;',
+        '      float tA = dot(toM, sunDir);',
+        '      if (tA > 0.0) {',
+        '        float dP = length(toM - sunDir * tA);',
+        '        float pen = m.w * (1.0 + tA * 0.012);',
+        '        moonShade *= mix(0.12, 1.0, smoothstep(m.w * 0.55, pen * 1.25, dP));',
+        '      }',
+        '    }',
+        '  }',
         '  float ndotl = dot(n, sunDir);',
         '  float wrapLit = smoothstep(-0.18, 0.78, ndotl);',
         '  float termGlow = exp(-pow((ndotl - 0.03) * 4.2, 2.0));',
@@ -810,10 +1039,11 @@
         '  float fres = pow(1.0 - ndotv, 3.6);',
         '  float dimSun = 1.0 - 0.78 * uThermal;',
         '  float lightGate = clamp(uSunInt / 0.25, 0.0, 1.0);',
-        '  vec3 dayLight = vec3(1.03, 0.98, 0.92) * (0.02 + 0.98 * wrapLit) * (0.60 * uSunInt) * uBoost * dimSun;',
+        '  float limbDark = 0.80 + 0.20 * pow(ndotv, 0.35);',
+        '  vec3 dayLight = vec3(1.03, 0.98, 0.92) * (0.02 + 0.98 * wrapLit) * (0.60 * uSunInt) * uBoost * dimSun * moonShade * limbDark;',
         '  vec3 nightFill = vec3(0.014, 0.022, 0.048) * lightGate;',
-        '  vec3 mieSunset = vec3(1.0, 0.44, 0.16) * termGlow * 0.14 * uSunInt * dimSun;',
-        '  vec3 dayRim = vec3(1.00, 0.80, 0.56) * fres * smoothstep(-0.12, 0.65, ndotl) * 0.48 * lightGate;',
+        '  vec3 mieSunset = vec3(1.0, 0.44, 0.16) * termGlow * 0.14 * uSunInt * dimSun * moonShade;',
+        '  vec3 dayRim = vec3(1.00, 0.80, 0.56) * fres * smoothstep(-0.12, 0.65, ndotl) * 0.48 * lightGate * moonShade;',
         '  vec3 coolRim = vec3(0.32, 0.68, 1.00) * pow(1.0 - ndotv, 3.8) * smoothstep(0.35, -0.35, ndotl) * 0.34 * lightGate;',
         '  vec3 col = satCol * (dayLight + nightFill) + mieSunset * (0.35 + 0.65 * satCol) + dayRim + coolRim;',
         '  if (uThermal > 0.001) {',
@@ -847,7 +1077,7 @@
       ].join('\n'),
       transparent: opacityVal !== undefined && opacityVal < 1.0
     });
-    jupiterShaderMats.push(mat);
+    if (!skipRegister) jupiterShaderMats.push(mat);
     return mat;
   }
 
@@ -1078,18 +1308,17 @@
       var eHolder = new THREE.Group();
       eHolder.position.set(earthOffsets[ge], 0, 0.72);
       eHolder.scale.set(1, 1.07, 1);
-      var eSphereMat = new THREE.MeshStandardMaterial({
+      var eSphereMat = applyOceanGlint(new THREE.MeshStandardMaterial({
         map: texCache.earth || null,
         emissive: 0x163858,
-        emissiveIntensity: 0.42,
-        roughness: 0.55,
+        emissiveIntensity: 0.30,
+        roughness: 0.62,
+        metalness: 0.0,
         transparent: true,
         opacity: 0
-      });
+      }));
       var eSphere = new THREE.Mesh(new THREE.SphereGeometry(0.84, 32, 24), eSphereMat);
-      var eRimMat = new THREE.MeshBasicMaterial({
-        color: 0x62C8FF, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false
-      });
+      var eRimMat = makeFresnelAtmoMaterial(0x62C8FF, 3.0);
       var eRim = new THREE.Mesh(new THREE.SphereGeometry(0.90, 24, 18), eRimMat);
       eHolder.add(eSphere, eRim);
       grsOverlayGroup.add(eHolder);
@@ -1134,6 +1363,7 @@
         transparent: true, blending: THREE.AdditiveBlending, side: THREE.BackSide, depthWrite: false
       })
     );
+    jupiterAtmoShell.renderOrder = 4;
     jupiterFull.add(jupiterAtmoShell);
 
     // Soft outer halo bloom behind Jupiter (subtle so zero outline ring!)
@@ -1144,78 +1374,133 @@
     jupiterHalo.scale.set(26.5, 24.8, 1);
     jupiterGroup.add(jupiterHalo);
 
-    // Slide 11 Tab 3 Heat Balance: Incoming Solar Flux (1x blue) vs Outgoing Internal Heat (1.67x wavy red-orange arrows)
+    // Slide 10 Tab 3 Heat Balance: Clean volumetric Solar Flux (1x ice-blue) vs Rich Internal Heat waves & rings (1.67x amber-crimson)
     heatFlowGroup = new THREE.Group();
+
+    heatAuraSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: makeGlowTexture('rgba(255, 110, 40, 0.34)', 'rgba(180, 32, 12, 0.08)'),
+      transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false
+    }));
+    heatAuraSprite.position.set(0, 0, -2.5);
+    heatAuraSprite.scale.set(29.0, 27.5, 1);
+    heatFlowGroup.add(heatAuraSprite);
+
+    heatWaveRings = [];
+    for (var wr = 0; wr < 2; wr++) {
+      var ringMat = new THREE.MeshBasicMaterial({
+        color: wr === 0 ? 0xFF7B29 : 0xFFB84D,
+        transparent: true, opacity: 0, side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      });
+      var ringMesh = new THREE.Mesh(new THREE.RingGeometry(10.05, 10.32, 72), ringMat);
+      ringMesh.position.set(0, 0, -0.4);
+      heatFlowGroup.add(ringMesh);
+      heatWaveRings.push({ mesh: ringMesh, mat: ringMat, phase: wr * 0.5 });
+    }
+
     heatRays = [];
-    var coneInGeo = new THREE.ConeGeometry(0.24, 0.72, 12);
+    var coneInGeo = new THREE.ConeGeometry(0.28, 0.78, 16);
+    var beamInGeo = new THREE.CylinderGeometry(0.055, 0.055, 1.0, 8);
     var upVec = new THREE.Vector3(0, 1, 0);
     for (var hr = 0; hr < 3; hr++) {
-      var hy = -1.9 + hr * 1.9;
-      var hStart = new THREE.Vector3(-19.5, hy, 1.6);
-      var hEnd = new THREE.Vector3(-10.8, hy * 0.45, 0.8);
-      var hLinePts = [hStart, hEnd];
-      var hLine = new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints(hLinePts),
-        new THREE.LineBasicMaterial({ color: 0x8CE8FF, transparent: true, opacity: 0 })
-      );
-      var inDir = new THREE.Vector3().subVectors(hEnd, hStart).normalize();
-      var coneInMat = new THREE.MeshBasicMaterial({ color: 0x8CE8FF, transparent: true, opacity: 0, depthWrite: false });
+      var hy = -1.7 + hr * 1.7;
+      var hStart = new THREE.Vector3(-16.6, hy, 1.4);
+      var hEnd = new THREE.Vector3(-10.8, hy * 0.48, 0.8);
+      var rayDiff = new THREE.Vector3().subVectors(hEnd, hStart);
+      var rayLen = rayDiff.length();
+      var inDir = rayDiff.clone().normalize();
+      var beamMid = new THREE.Vector3().addVectors(hStart, hEnd).multiplyScalar(0.5);
+
+      var beamMat = new THREE.MeshBasicMaterial({
+        color: 0x7CE6FF, transparent: true, opacity: 0,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      });
+      var beamMesh = new THREE.Mesh(beamInGeo, beamMat);
+      beamMesh.position.copy(beamMid);
+      beamMesh.scale.set(1, Math.max(0.1, rayLen - 0.5), 1);
+      beamMesh.quaternion.setFromUnitVectors(upVec, inDir);
+
+      var coneInMat = new THREE.MeshBasicMaterial({
+        color: 0xBCEEFF, transparent: true, opacity: 0, depthWrite: false
+      });
       var coneIn = new THREE.Mesh(coneInGeo, coneInMat);
       coneIn.position.copy(hEnd);
       coneIn.quaternion.setFromUnitVectors(upVec, inDir);
 
       var hBead = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: makeGlowTexture('rgba(210, 245, 255, 1)', 'rgba(110, 200, 255, 0.4)'),
+        map: makeGlowTexture('rgba(220, 248, 255, 1)', 'rgba(95, 200, 255, 0.35)'),
         transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false
       }));
-      hBead.scale.set(1.4, 1.4, 1);
-      heatFlowGroup.add(hLine, coneIn, hBead);
-      heatRays.push({ line: hLine, coneMat: coneInMat, bead: hBead, start: hStart, end: hEnd, phase: hr * 0.33 });
+      hBead.scale.set(1.5, 1.5, 1);
+      heatFlowGroup.add(beamMesh, coneIn, hBead);
+      heatRays.push({ line: beamMesh, coneMat: coneInMat, bead: hBead, start: hStart, end: hEnd, phase: hr * 0.33 });
     }
 
     heatOutArrows = [];
-    var coneOutGeo = new THREE.ConeGeometry(0.28, 0.84, 12);
-    var outAngles = [1.28, 0.90, 0.52, 0.16, -0.20, -0.56, -0.94, -1.32, -1.72, 1.72];
-    for (var haIdx = 0; haIdx < outAngles.length; haIdx++) {
-      var oa = outAngles[haIdx];
-      var ux = Math.cos(oa), uy = Math.sin(oa), uz = 0.16;
+    var coneOutGeo = new THREE.ConeGeometry(0.32, 0.86, 16);
+    var outSpecs = [
+      { ang: 1.88, len: 3.1 },
+      { ang: 1.35, len: 3.2 },
+      { ang: 0.82, len: 3.0 },
+      { ang: 0.32, len: 2.5 },
+      { ang: -0.32, len: 2.5 },
+      { ang: -0.82, len: 3.0 },
+      { ang: -1.35, len: 3.2 },
+      { ang: -1.88, len: 3.1 }
+    ];
+    for (var haIdx = 0; haIdx < outSpecs.length; haIdx++) {
+      var os = outSpecs[haIdx];
+      var oa = os.ang;
+      var ux = Math.cos(oa), uy = Math.sin(oa), uz = 0.14;
       var dirV = new THREE.Vector3(ux, uy, uz).normalize();
       var perpV = new THREE.Vector3(-uy, ux, 0).normalize();
+      var rInner = 10.20;
+      var rSpan = os.len;
       var stemPts = [];
-      for (var seg = 0; seg <= 18; seg++) {
-        var fracS = seg / 18;
-        var radS = 10.35 + fracS * 4.55;
+      for (var seg = 0; seg <= 20; seg++) {
+        var fracS = seg / 20;
+        var radS = rInner + fracS * rSpan;
         stemPts.push(new THREE.Vector3(dirV.x * radS, dirV.y * radS * 0.935, dirV.z * radS));
       }
       var stemLine = new THREE.Line(
         new THREE.BufferGeometry().setFromPoints(stemPts),
-        new THREE.LineBasicMaterial({ color: 0xFF6B24, transparent: true, opacity: 0 })
+        new THREE.LineBasicMaterial({ color: 0xFFAE52, transparent: true, opacity: 0 })
       );
-      var tipPos = new THREE.Vector3(dirV.x * 15.05, dirV.y * 15.05 * 0.935, dirV.z * 15.05);
-      var coneOutMat = new THREE.MeshBasicMaterial({ color: 0xFF8C32, transparent: true, opacity: 0, depthWrite: false });
+      var glowPts = stemPts.map(function (p) { return p.clone(); });
+      var glowLine = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(glowPts),
+        new THREE.LineBasicMaterial({ color: 0xFF5416, transparent: true, opacity: 0, blending: THREE.AdditiveBlending })
+      );
+      var tipRad = rInner + rSpan + 0.16;
+      var tipPos = new THREE.Vector3(dirV.x * tipRad, dirV.y * tipRad * 0.935, dirV.z * tipRad);
+      var coneOutMat = new THREE.MeshBasicMaterial({ color: 0xFFB85C, transparent: true, opacity: 0, depthWrite: false });
       var coneOut = new THREE.Mesh(coneOutGeo, coneOutMat);
       coneOut.position.copy(tipPos);
       coneOut.quaternion.setFromUnitVectors(upVec, new THREE.Vector3(dirV.x, dirV.y * 0.935, dirV.z).normalize());
 
       var heatPulseSp = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: makeGlowTexture('rgba(255, 225, 145, 1)', 'rgba(255, 90, 20, 0.45)'),
+        map: makeGlowTexture('rgba(255, 232, 165, 1)', 'rgba(255, 92, 24, 0.40)'),
         transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false
       }));
-      heatPulseSp.scale.set(1.4, 1.4, 1);
+      heatPulseSp.scale.set(1.55, 1.55, 1);
 
-      heatFlowGroup.add(stemLine, coneOut, heatPulseSp);
+      heatFlowGroup.add(glowLine, stemLine, coneOut, heatPulseSp);
       heatOutArrows.push({
         line: stemLine,
+        glowLine: glowLine,
         cone: coneOut,
         coneMat: coneOutMat,
         pulse: heatPulseSp,
         dir: dirV,
         perp: perpV,
-        phase: haIdx * 0.55
+        rInner: rInner,
+        rSpan: rSpan,
+        tipRad: tipRad,
+        phase: haIdx * 0.45
       });
     }
 
-    var heCount = 84;
+    var heCount = 96;
     heatEmberPositions = new Float32Array(heCount * 3);
     heatEmberSeeds = [];
     for (var he = 0; he < heCount; he++) {
@@ -1226,14 +1511,14 @@
         dy: Math.cos(hph) * 0.935,
         dz: Math.sin(hph) * Math.sin(hth),
         phase: Math.random(),
-        speed: 0.30 + Math.random() * 0.22
+        speed: 0.28 + Math.random() * 0.24
       });
     }
     var heGeo = new THREE.BufferGeometry();
     heGeo.setAttribute('position', new THREE.BufferAttribute(heatEmberPositions, 3));
     heatEmberPoints = new THREE.Points(heGeo, new THREE.PointsMaterial({
-      size: 1.25,
-      map: makeGlowTexture('rgba(255, 195, 95, 1)', 'rgba(255, 72, 20, 0.40)'),
+      size: 1.05,
+      map: makeGlowTexture('rgba(255, 205, 110, 1)', 'rgba(255, 72, 20, 0.35)'),
       transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false
     }));
     heatFlowGroup.add(heatEmberPoints);
@@ -1379,6 +1664,7 @@
       new THREE.SphereGeometry(10, 64, 48, Math.PI * 0.5, Math.PI * 1.5),
       jupMat
     );
+    cutShell.castShadow = true;
     jupiterCutawayGroup.add(cutShell);
 
     var wedgeShaderMat = createJupiterShaderMaterial(texCache.jupiter, 1.0);
@@ -1387,6 +1673,7 @@
       new THREE.SphereGeometry(10.03, 48, 36, 0, Math.PI * 0.5),
       wedgeShaderMat
     );
+    cutWedgeMesh.castShadow = true;
     jupiterCutawayGroup.add(cutWedgeMesh);
 
     var sliceTex = makeCutawaySliceTexture();
@@ -1394,7 +1681,7 @@
       map: sliceTex,
       emissiveMap: sliceTex,
       emissive: 0xFFFFFF,
-      emissiveIntensity: 0.72,
+      emissiveIntensity: 0.50,
       roughness: 0.55,
       metalness: 0.05,
       side: THREE.DoubleSide
@@ -1402,8 +1689,10 @@
     var capGeo = new THREE.CircleGeometry(10, 64, -Math.PI / 2, Math.PI);
     var capA = new THREE.Mesh(capGeo, sliceMat);
     capA.rotation.y = Math.PI;
+    capA.receiveShadow = true;
     var capB = new THREE.Mesh(capGeo, sliceMat);
     capB.rotation.y = -Math.PI / 2;
+    capB.receiveShadow = true;
     jupiterCutawayGroup.add(capA, capB);
 
     // 5 glowing radial highlight bands on capA and capB (completely unobstructed!)
@@ -1497,13 +1786,14 @@
   }
 
   function buildTitleMesh() {
-    var titleTex = makeTitleTexture();
+    var tTex = makeTitleTexture();
     titleMat = new THREE.MeshBasicMaterial({
-      map: titleTex, transparent: true, depthTest: true, depthWrite: false
+      map: tTex, transparent: true, depthTest: true, depthWrite: false
     });
-    titleMesh = new THREE.Mesh(new THREE.PlaneGeometry(17.2, 6.45), titleMat);
-    titleMesh.position.set(0, 10.22, 0.5);
-    titleMesh.renderOrder = 8;
+    titleMesh = new THREE.Mesh(new THREE.PlaneGeometry(24.6, 12.3), titleMat);
+    titleMesh.position.set(0, 10.65, -1.2);
+    titleMesh.rotation.x = 0.14;
+    titleMesh.renderOrder = 2;
     scene.add(titleMesh);
   }
 
@@ -1511,7 +1801,13 @@
     earthGroup = new THREE.Group();
     earthMesh = new THREE.Mesh(
       new THREE.SphereGeometry(0.893, 40, 32),
-      new THREE.MeshStandardMaterial({ map: texCache.earth || null, roughness: 0.56, metalness: 0.04, transparent: true, opacity: 0 })
+      applyOceanGlint(new THREE.MeshStandardMaterial({
+        map: texCache.earth || null,
+        roughness: 0.62,
+        metalness: 0.0,
+        transparent: true,
+        opacity: 0
+      }))
     );
     earthCloudsMesh = new THREE.Mesh(
       new THREE.SphereGeometry(0.908, 40, 32),
@@ -1526,7 +1822,7 @@
     );
     earthAtmo = new THREE.Mesh(
       new THREE.SphereGeometry(0.95, 32, 24),
-      new THREE.MeshBasicMaterial({ color: 0x56B8FF, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })
+      makeFresnelAtmoMaterial(0x56B8FF, 3.0)
     );
     earthGroup.add(earthMesh, earthCloudsMesh, earthAtmo);
     earthGroup.position.set(42, -10, -48);
@@ -1744,12 +2040,27 @@
     galileanMeshes = [];
     galileanOrbitLines = [];
 
+    var MOON_SURF = {
+      io: { rough: 0.78, bump: 0.035 },
+      europa: { rough: 0.42, bump: 0.02 },
+      ganymede: { rough: 0.86, bump: 0.04 },
+      callisto: { rough: 0.92, bump: 0.05 }
+    };
+
     for (var i = 0; i < specs.length; i++) {
       var sp = specs[i];
+      var mSurf = MOON_SURF[sp.id] || { rough: 0.65, bump: 0.03 };
+      var mTex = texCache[sp.tex] || null;
       var holder = new THREE.Group();
       var mesh = new THREE.Mesh(
         new THREE.SphereGeometry(sp.r, 40, 32),
-        new THREE.MeshStandardMaterial({ map: texCache[sp.tex] || null, roughness: 0.62, metalness: 0.04 })
+        new THREE.MeshStandardMaterial({
+          map: mTex,
+          bumpMap: mTex,
+          bumpScale: mSurf.bump,
+          roughness: mSurf.rough,
+          metalness: 0.0
+        })
       );
       // Orient any spherical UV seam away from initial camera direction
       mesh.rotation.y = Math.PI * 0.65;
@@ -1759,23 +2070,43 @@
         europaCutawayGroup = new THREE.Group();
         var iceShell = new THREE.Mesh(
           new THREE.SphereGeometry(sp.r, 40, 32, Math.PI * 0.5, Math.PI * 1.5),
-          new THREE.MeshStandardMaterial({ map: texCache.europa || null, roughness: 0.48, side: THREE.DoubleSide })
+          new THREE.MeshStandardMaterial({
+            map: texCache.europa || null,
+            bumpMap: texCache.europa || null,
+            bumpScale: 0.02,
+            roughness: 0.42,
+            metalness: 0.0,
+            side: THREE.DoubleSide
+          })
         );
+        iceShell.castShadow = true;
+        iceShell.receiveShadow = true;
         europaWedgeMesh = new THREE.Mesh(
           new THREE.SphereGeometry(sp.r * 1.005, 36, 28, 0, Math.PI * 0.5),
-          new THREE.MeshStandardMaterial({ map: texCache.europa || null, roughness: 0.48, transparent: true, opacity: 1 })
+          new THREE.MeshStandardMaterial({
+            map: texCache.europa || null,
+            bumpMap: texCache.europa || null,
+            bumpScale: 0.02,
+            roughness: 0.42,
+            metalness: 0.0,
+            transparent: true,
+            opacity: 1
+          })
         );
+        europaWedgeMesh.castShadow = true;
         // Real sealed radial slice caps on Europa cutaway (20km ice crust -> 100km ocean -> rocky core!)
         var euSliceTex = makeEuropaSliceTexture();
         var euSliceMat = new THREE.MeshStandardMaterial({
-          map: euSliceTex, emissiveMap: euSliceTex, emissive: 0xFFFFFF, emissiveIntensity: 0.45,
+          map: euSliceTex, emissiveMap: euSliceTex, emissive: 0xFFFFFF, emissiveIntensity: 0.32,
           roughness: 0.55, side: THREE.DoubleSide
         });
         var euCapGeo = new THREE.CircleGeometry(sp.r, 40, -Math.PI / 2, Math.PI);
         var euCapA = new THREE.Mesh(euCapGeo, euSliceMat);
         euCapA.rotation.y = Math.PI;
+        euCapA.receiveShadow = true;
         var euCapB = new THREE.Mesh(euCapGeo, euSliceMat);
         euCapB.rotation.y = -Math.PI / 2;
+        euCapB.receiveShadow = true;
 
         europaCutawayGroup.add(iceShell, europaWedgeMesh, euCapA, euCapB);
         europaCutawayGroup.rotation.y = Math.PI * 0.65;
@@ -1865,15 +2196,15 @@
     // Blue target Earth with clouds & glowing blue atmosphere ahead in space
     shieldEarthGroup = new THREE.Group();
     shieldEarthGroup.position.copy(EARTH_TARGET_POS);
-    shEarthMat = new THREE.MeshStandardMaterial({
+    shEarthMat = applyOceanGlint(new THREE.MeshStandardMaterial({
       map: texCache.earth || null,
       emissive: 0x183A5C,
-      emissiveIntensity: 0.45,
-      roughness: 0.52,
-      metalness: 0.04,
+      emissiveIntensity: 0.28,
+      roughness: 0.62,
+      metalness: 0.0,
       transparent: true,
       opacity: 1.0
-    });
+    }));
     shieldEarthMesh = new THREE.Mesh(new THREE.SphereGeometry(1.75, 40, 32), shEarthMat);
     shieldEarthClouds = new THREE.Mesh(
       new THREE.SphereGeometry(1.78, 40, 32),
@@ -1886,9 +2217,11 @@
         roughness: 0.88
       })
     );
+    var shAtmoMat = makeFresnelAtmoMaterial(0x5BC0FF, 3.0);
+    shAtmoMat.opacity = 0.28;
     shieldEarthAtmo = new THREE.Mesh(
       new THREE.SphereGeometry(1.88, 32, 24),
-      new THREE.MeshBasicMaterial({ color: 0x5BC0FF, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false })
+      shAtmoMat
     );
     shieldEarthGroup.add(shieldEarthMesh, shieldEarthClouds, shieldEarthAtmo);
     shieldMovieGroup.add(shieldEarthGroup);
@@ -1940,8 +2273,11 @@
       rPos.setXYZ(rv, rx * nNoise * 1.24, ry * nNoise * 0.88, rz * nNoise * 1.04);
     }
     rockGeo.computeVertexNormals();
+    var cometAstTex = makeAsteroidTexture();
     cometRockMesh = new THREE.Mesh(rockGeo, new THREE.MeshStandardMaterial({
-      map: makeAsteroidTexture(),
+      map: cometAstTex,
+      bumpMap: cometAstTex,
+      bumpScale: 0.06,
       color: 0x7A5E50,
       emissive: 0xFF5A16,
       emissiveIntensity: 0.48,
@@ -2171,12 +2507,30 @@
       g.fillRect(0, 0, w, h);
     });
     introUranusRingTex.wrapS = THREE.ClampToEdgeWrapping;
+
+    introNeptuneRingTex = makeFallbackTex(256, 32, function (g, w, h) {
+      g.clearRect(0, 0, w, h);
+      var gr = g.createLinearGradient(0, 0, w, 0);
+      gr.addColorStop(0.00, 'rgba(165,220,255,0)');
+      gr.addColorStop(0.32, 'rgba(175,228,255,0.22)');
+      gr.addColorStop(0.50, 'rgba(205,240,255,0.42)');
+      gr.addColorStop(0.68, 'rgba(175,228,255,0.20)');
+      gr.addColorStop(1.00, 'rgba(165,220,255,0)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, w, h);
+    });
+    introNeptuneRingTex.wrapS = THREE.ClampToEdgeWrapping;
+
+    introEmptyNightTex = makeFallbackTex(4, 4, function (g, w, h) {
+      g.fillStyle = '#000000';
+      g.fillRect(0, 0, w, h);
+    });
   }
 
   function createIntroBacklitMaterial(mapTex, atmoVec3, bumpVal, sunPosArr, isEarthFlag, keepOpaque) {
     var sp = sunPosArr || [0.0, 0.0, -390.0];
     var cloudsTex = (texCache && texCache.earthClouds) ? texCache.earthClouds : mapTex;
-    var nightTex = (texCache && texCache.earthNight) ? texCache.earthNight : mapTex;
+    var nightTex = (texCache && texCache.earthNight) ? texCache.earthNight : (introEmptyNightTex || mapTex);
     if (cloudsTex) {
       cloudsTex.wrapS = THREE.RepeatWrapping;
       cloudsTex.wrapT = THREE.ClampToEdgeWrapping;
@@ -2277,7 +2631,7 @@
 
   function createIntroMontageMaterial() {
     var fallbackMap = texCache.earthClouds || texCache.earth || introTexMap.mercury;
-    var nightMap = texCache.earthNight || introTexMap.earth || fallbackMap;
+    var nightMap = texCache.earthNight || introEmptyNightTex || fallbackMap;
     var satRingMap = introSaturnRingTex || fallbackMap;
     if (fallbackMap) {
       fallbackMap.wrapS = THREE.RepeatWrapping;
@@ -2289,25 +2643,41 @@
     }
     return new THREE.ShaderMaterial({
       uniforms: {
-        uMap: { value: null },
+        uMapA: { value: null },
+        uMapB: { value: null },
         uClouds: { value: fallbackMap },
         uNightMap: { value: nightMap },
         uSaturnRingMap: { value: satRingMap },
-        uSunDir: { value: new THREE.Vector3(0.8, 0.3, 0.2).normalize() },
-        uSpin: { value: 0.0 },
-        uBump: { value: 0.65 },
-        uIsEarth: { value: 0.0 },
-        uGate: { value: 1.0 },
-        uAtmoGain: { value: 0.90 },
-        uSpecGain: { value: 0.55 },
-        uAmb: { value: 0.03 },
-        uTermWarmth: { value: 0.0 },
-        uDetailMix: { value: 0.0 },
-        uHasRingShadow: { value: 0.0 },
-        uPlanetCenter: { value: new THREE.Vector3(0, -0.2, 0) },
-        uPlanetRadius: { value: 3.9 },
-        uRingNormal: { value: new THREE.Vector3(0, 1, 0) },
-        uAtmo: { value: new THREE.Vector3(0.9, 0.8, 0.6) }
+        uSunDirA: { value: new THREE.Vector3(0.76, 0.34, 0.55).normalize() },
+        uSunDirB: { value: new THREE.Vector3(0.72, 0.16, 0.67).normalize() },
+        uSpinA: { value: 0.0 },
+        uSpinB: { value: 0.0 },
+        uBumpA: { value: 0.65 },
+        uBumpB: { value: 0.65 },
+        uIsEarthA: { value: 0.0 },
+        uIsEarthB: { value: 0.0 },
+        uAtmoGainA: { value: 0.90 },
+        uAtmoGainB: { value: 0.90 },
+        uSpecGainA: { value: 0.55 },
+        uSpecGainB: { value: 0.55 },
+        uAmbA: { value: 0.015 },
+        uAmbB: { value: 0.015 },
+        uTermWarmthA: { value: 0.0 },
+        uTermWarmthB: { value: 0.0 },
+        uDetailMixA: { value: 0.0 },
+        uDetailMixB: { value: 0.0 },
+        uHasRingShadowA: { value: 0.0 },
+        uHasRingShadowB: { value: 0.0 },
+        uRingNormalA: { value: new THREE.Vector3(0, 1, 0) },
+        uRingNormalB: { value: new THREE.Vector3(0, 1, 0) },
+        uAtmoA: { value: new THREE.Vector3(0.9, 0.8, 0.6) },
+        uAtmoB: { value: new THREE.Vector3(0.9, 0.8, 0.6) },
+        uPlanetCenter: { value: new THREE.Vector3(0, -0.15, 0) },
+        uPlanetRadius: { value: 4.10 },
+        uSphereAlpha: { value: 1.0 },
+        uShadowActive: { value: 0.0 },
+        uShadowLead: { value: -2.0 },
+        uShadowTrail: { value: -5.0 }
       },
       vertexShader: [
         'varying vec2 vUv;',
@@ -2324,25 +2694,41 @@
         '}'
       ].join('\n'),
       fragmentShader: [
-        'uniform sampler2D uMap;',
+        'uniform sampler2D uMapA;',
+        'uniform sampler2D uMapB;',
         'uniform sampler2D uClouds;',
         'uniform sampler2D uNightMap;',
         'uniform sampler2D uSaturnRingMap;',
-        'uniform vec3 uSunDir;',
-        'uniform float uSpin;',
-        'uniform float uBump;',
-        'uniform float uIsEarth;',
-        'uniform float uGate;',
-        'uniform float uAtmoGain;',
-        'uniform float uSpecGain;',
-        'uniform float uAmb;',
-        'uniform float uTermWarmth;',
-        'uniform float uDetailMix;',
-        'uniform float uHasRingShadow;',
+        'uniform vec3 uSunDirA;',
+        'uniform vec3 uSunDirB;',
+        'uniform float uSpinA;',
+        'uniform float uSpinB;',
+        'uniform float uBumpA;',
+        'uniform float uBumpB;',
+        'uniform float uIsEarthA;',
+        'uniform float uIsEarthB;',
+        'uniform float uAtmoGainA;',
+        'uniform float uAtmoGainB;',
+        'uniform float uSpecGainA;',
+        'uniform float uSpecGainB;',
+        'uniform float uAmbA;',
+        'uniform float uAmbB;',
+        'uniform float uTermWarmthA;',
+        'uniform float uTermWarmthB;',
+        'uniform float uDetailMixA;',
+        'uniform float uDetailMixB;',
+        'uniform float uHasRingShadowA;',
+        'uniform float uHasRingShadowB;',
+        'uniform vec3 uRingNormalA;',
+        'uniform vec3 uRingNormalB;',
+        'uniform vec3 uAtmoA;',
+        'uniform vec3 uAtmoB;',
         'uniform vec3 uPlanetCenter;',
         'uniform float uPlanetRadius;',
-        'uniform vec3 uRingNormal;',
-        'uniform vec3 uAtmo;',
+        'uniform float uSphereAlpha;',
+        'uniform float uShadowActive;',
+        'uniform float uShadowLead;',
+        'uniform float uShadowTrail;',
         'varying vec2 vUv;',
         'varying vec3 vWorldPos;',
         'varying vec3 vNormalWorld;',
@@ -2358,44 +2744,46 @@
         '  for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.07 + vec2(7.3, 1.9); a *= 0.5; }',
         '  return s;',
         '}',
-        'void main() {',
-        '  vec2 uvS = vec2(fract(vUv.x + uSpin), vUv.y);',
-        '  vec3 texCol = texture2D(uMap, uvS).rgb;',
-        '  if (uDetailMix > 0.01) {',
+        'vec3 shadePlanet(sampler2D mapTex, vec3 sunDir, float spin, float bump, float isEarth, float atmoGain, float specGain, float amb, float termWarmth, float detailMix, float hasRingShadow, vec3 ringNormal, vec3 atmoCol, float eclipseMask) {',
+        '  vec2 uvS = vec2(fract(vUv.x + spin), vUv.y);',
+        '  vec3 texCol = texture2D(mapTex, uvS).rgb;',
+        '  if (detailMix > 0.01) {',
         '    float bandJ = fbm4(vec2(uvS.x * 9.0, uvS.y * 46.0));',
         '    float streakJ = fbm4(vec2(uvS.x * 22.0 + bandJ * 1.4, uvS.y * 92.0));',
         '    float jetDelta = (bandJ - 0.5) * 0.24 + (streakJ - 0.5) * 0.16;',
-        '    texCol *= clamp(1.0 + jetDelta * uDetailMix, 0.72, 1.32);',
+        '    texCol *= clamp(1.0 + jetDelta * detailMix, 0.72, 1.32);',
         '  }',
-        '  float lR = luma3(texture2D(uMap, uvS + vec2(0.0012, 0.0)).rgb);',
-        '  float lL = luma3(texture2D(uMap, uvS - vec2(0.0012, 0.0)).rgb);',
-        '  float lU = luma3(texture2D(uMap, uvS + vec2(0.0, 0.0022)).rgb);',
-        '  float lD = luma3(texture2D(uMap, uvS - vec2(0.0, 0.0022)).rgb);',
+        '  float lR = luma3(texture2D(mapTex, uvS + vec2(0.0012, 0.0)).rgb);',
+        '  float lL = luma3(texture2D(mapTex, uvS - vec2(0.0012, 0.0)).rgb);',
+        '  float lU = luma3(texture2D(mapTex, uvS + vec2(0.0, 0.0022)).rgb);',
+        '  float lD = luma3(texture2D(mapTex, uvS - vec2(0.0, 0.0022)).rgb);',
         '  vec3 n0 = normalize(vNormalWorld);',
         '  vec3 east = normalize(cross(vec3(0.0, 1.0, 0.0), n0) + vec3(0.0001, 0.0, 0.0));',
         '  vec3 north = cross(n0, east);',
-        '  vec3 n = normalize(n0 - east * (lR - lL) * uBump * 0.65 - north * (lU - lD) * uBump * 0.65);',
-        '  vec3 sDir = normalize(uSunDir);',
+        '  vec3 n = normalize(n0 - east * (lR - lL) * bump * 0.65 - north * (lU - lD) * bump * 0.65);',
+        '  vec3 sDir = normalize(sunDir);',
         '  vec3 vDir = normalize(vViewDir);',
         '  float ndotl = dot(n, sDir);',
         '  float ndotv = clamp(dot(n, vDir), 0.0, 1.0);',
         '  float cOp = 0.0;',
         '  float spec = 0.0;',
         '  vec3 cityLights = vec3(0.0);',
-        '  if (uIsEarth > 0.5) {',
-        '    vec3 cl = texture2D(uClouds, vec2(fract(vUv.x + uSpin * 1.35), vUv.y)).rgb;',
+        '  if (isEarth > 0.5) {',
+        '    vec3 cl = texture2D(uClouds, vec2(fract(vUv.x + spin * 1.35), vUv.y)).rgb;',
         '    cOp = smoothstep(0.14, 0.72, luma3(cl)) * 0.90;',
         '    float ocean = smoothstep(0.02, 0.14, texCol.b - texCol.r) * (1.0 - cOp);',
         '    vec3 nightTex = texture2D(uNightMap, uvS).rgb;',
-        '    float nightMask = smoothstep(0.06, -0.18, ndotl) * (1.0 - cOp * 0.68);',
-        '    cityLights = nightTex * vec3(1.45, 0.95, 0.42) * nightMask * 1.55;',
+        '    float eclipseNight = smoothstep(0.68, 0.12, eclipseMask);',
+        '    float nightMask = max(smoothstep(0.06, -0.18, ndotl), eclipseNight * 0.92) * (1.0 - cOp * 0.68);',
+        '    float cityUmbraCut = smoothstep(0.01, 0.14, eclipseMask);',
+        '    cityLights = nightTex * vec3(1.45, 0.95, 0.42) * nightMask * 1.55 * cityUmbraCut;',
         '    vec3 halfV = normalize(sDir + vDir);',
-        '    spec = pow(max(dot(n, halfV), 0.0), 34.0) * ocean * smoothstep(0.0, 0.25, ndotl) * uSpecGain;',
+        '    spec = pow(max(dot(n, halfV), 0.0), 34.0) * ocean * smoothstep(0.0, 0.25, ndotl) * specGain;',
         '    texCol = mix(texCol, vec3(0.96, 0.98, 1.0), cOp);',
         '  }',
         '  float ringShadow = 1.0;',
-        '  if (uHasRingShadow > 0.5) {',
-        '    vec3 rn = normalize(uRingNormal);',
+        '  if (hasRingShadow > 0.5) {',
+        '    vec3 rn = normalize(ringNormal);',
         '    float denom = dot(sDir, rn);',
         '    if (abs(denom) > 0.002) {',
         '      float tHit = dot(uPlanetCenter - vWorldPos, rn) / denom;',
@@ -2404,23 +2792,66 @@
         '        float dRing = length(hitRel) / max(0.001, uPlanetRadius);',
         '        if (dRing > 1.32 && dRing < 2.38) {',
         '          float rU = clamp((dRing - 1.32) / (2.38 - 1.32), 0.0, 1.0);',
-        '          float rAlp = texture2D(uSaturnRingMap, vec2(rU, 0.5)).a;',
-        '          ringShadow = 1.0 - rAlp * 0.86 * smoothstep(0.0, 0.06, ndotl);',
+        '          float rAlp = (',
+        '            texture2D(uSaturnRingMap, vec2(clamp(rU - 0.024, 0.0, 1.0), 0.5)).a * 0.15 +',
+        '            texture2D(uSaturnRingMap, vec2(clamp(rU - 0.012, 0.0, 1.0), 0.5)).a * 0.22 +',
+        '            texture2D(uSaturnRingMap, vec2(rU, 0.5)).a * 0.26 +',
+        '            texture2D(uSaturnRingMap, vec2(clamp(rU + 0.012, 0.0, 1.0), 0.5)).a * 0.22 +',
+        '            texture2D(uSaturnRingMap, vec2(clamp(rU + 0.024, 0.0, 1.0), 0.5)).a * 0.15',
+        '          );',
+        '          float edgeFeather = smoothstep(1.32, 1.40, dRing) * (1.0 - smoothstep(2.30, 2.38, dRing));',
+        '          ringShadow = 1.0 - rAlp * edgeFeather * 0.52 * smoothstep(0.0, 0.12, ndotl);',
         '        }',
         '      }',
         '    }',
         '  }',
-        '  float lit = smoothstep(-0.08, 0.46, ndotl) * ringShadow;',
+        '  float lit = smoothstep(-0.05, 0.44, ndotl) * ringShadow;',
+        '  float effLit = lit * eclipseMask;',
         '  float limbDark = 0.50 + 0.50 * pow(ndotv, 0.44);',
-        '  float termGlow = exp(-pow((ndotl - 0.025) * 4.5, 2.0)) * ringShadow;',
-        '  float fres = pow(1.0 - ndotv, 3.0) * smoothstep(-0.18, 0.55, ndotl);',
+        '  float termGlow = exp(-pow((ndotl - 0.02) * 5.0, 2.0)) * ringShadow;',
+        '  float fres = pow(1.0 - ndotv, 3.0) * smoothstep(-0.22, 0.52, ndotl);',
+        '  float penEdge = smoothstep(0.02, 0.35, eclipseMask) * (1.0 - smoothstep(0.35, 0.92, eclipseMask));',
+        '  vec3 penTint = mix(vec3(1.0, 0.48, 0.18), atmoCol, 0.55) * penEdge * 0.14 * max(0.25, lit);',
+        '  float ambEff = amb * smoothstep(0.0, 0.55, eclipseMask);',
+        '  float fresEff = fres * smoothstep(0.02, 0.65, eclipseMask);',
         '  vec3 richTex = mix(vec3(luma3(texCol)), texCol, 1.18);',
-        '  vec3 col = (richTex * (uAmb + 0.98 * lit * limbDark) + vec3(1.0, 0.44, 0.14) * termGlow * uTermWarmth + uAtmo * fres * uAtmoGain + vec3(0.85, 0.94, 1.0) * spec + cityLights) * uGate;',
-        '  gl_FragColor = vec4(col, 1.0);',
+        '  return richTex * (ambEff + 0.98 * effLit * limbDark) + vec3(1.0, 0.44, 0.14) * termGlow * termWarmth * eclipseMask + atmoCol * fresEff * atmoGain + vec3(0.85, 0.94, 1.0) * spec * eclipseMask + penTint + cityLights;',
+        '}',
+        'void main() {',
+        '  vec3 relP = (vWorldPos - uPlanetCenter) / max(0.001, uPlanetRadius);',
+        '  vec3 sweepDir = normalize(vec3(0.95, -0.31, 0.0));',
+        '  vec3 perpDir = normalize(vec3(0.31, 0.95, 0.0));',
+        '  float pOff = dot(relP, perpDir);',
+        '  float sCoord = dot(relP, sweepDir) + 0.16 * pOff * pOff;',
+        '  vec3 col = vec3(0.0);',
+        '  if (uShadowActive < 0.5) {',
+        '    col = shadePlanet(uMapA, uSunDirA, uSpinA, uBumpA, uIsEarthA, uAtmoGainA, uSpecGainA, uAmbA, uTermWarmthA, uDetailMixA, uHasRingShadowA, uRingNormalA, uAtmoA, 1.0);',
+        '  } else if (uShadowActive > 1.5) {',
+        '    float maskA = smoothstep(uShadowLead - 0.30, uShadowLead + 0.30, sCoord);',
+        '    if (maskA > 0.0005) {',
+        '      col = shadePlanet(uMapA, uSunDirA, uSpinA, uBumpA, uIsEarthA, uAtmoGainA, uSpecGainA, uAmbA, uTermWarmthA, uDetailMixA, uHasRingShadowA, uRingNormalA, uAtmoA, maskA);',
+        '    }',
+        '  } else {',
+        '    float maskA = smoothstep(uShadowLead - 0.30, uShadowLead + 0.30, sCoord);',
+        '    float maskB = 1.0 - smoothstep(uShadowTrail - 0.30, uShadowTrail + 0.30, sCoord);',
+        '    float midS = 0.5 * (uShadowLead + uShadowTrail);',
+        '    if (sCoord > midS) {',
+        '      if (maskA > 0.0005) {',
+        '        col = shadePlanet(uMapA, uSunDirA, uSpinA, uBumpA, uIsEarthA, uAtmoGainA, uSpecGainA, uAmbA, uTermWarmthA, uDetailMixA, uHasRingShadowA, uRingNormalA, uAtmoA, maskA);',
+        '      }',
+        '    } else {',
+        '      if (maskB > 0.0005) {',
+        '        col = shadePlanet(uMapB, uSunDirB, uSpinB, uBumpB, uIsEarthB, uAtmoGainB, uSpecGainB, uAmbB, uTermWarmthB, uDetailMixB, uHasRingShadowB, uRingNormalB, uAtmoB, maskB);',
+        '      }',
+        '    }',
+        '  }',
+        '  gl_FragColor = vec4(col, uSphereAlpha);',
         '  #include <tonemapping_fragment>',
         '  #include <encodings_fragment>',
         '}'
-      ].join('\n')
+      ].join('\n'),
+      transparent: true,
+      depthWrite: true
     });
   }
 
@@ -2434,7 +2865,12 @@
         uGate: { value: 1.0 },
         uInnerR: { value: innerR !== undefined ? innerR : 1.32 },
         uOuterR: { value: outerR !== undefined ? outerR : 2.45 },
-        uIsSaturn: { value: isSaturn !== undefined ? isSaturn : 1.0 }
+        uIsSaturn: { value: isSaturn !== undefined ? isSaturn : 1.0 },
+        uShadowMode: { value: 0.0 },
+        uShadowLead: { value: -2.0 },
+        uShadowTrail: { value: -4.0 },
+        uRingReveal: { value: 1.0 },
+        uRingPhaseOffset: { value: 0.25 }
       },
       vertexShader: [
         'varying vec3 vLocalPos;',
@@ -2455,6 +2891,11 @@
         'uniform float uInnerR;',
         'uniform float uOuterR;',
         'uniform float uIsSaturn;',
+        'uniform float uShadowMode;',
+        'uniform float uShadowLead;',
+        'uniform float uShadowTrail;',
+        'uniform float uRingReveal;',
+        'uniform float uRingPhaseOffset;',
         'varying vec3 vLocalPos;',
         'varying vec3 vWorldPos;',
         'void main() {',
@@ -2467,9 +2908,35 @@
         '  float proj = dot(rel, sN);',
         '  vec3 perp = rel - sN * proj;',
         '  float planetShadow = (proj < 0.0) ? smoothstep(uPlanetRadius * 0.92, uPlanetRadius * 1.08, length(perp)) : 1.0;',
-        '  float rLit = 0.16 + 1.24 * smoothstep(-0.35, 0.45, dot(normalize(rel + vec3(0.0001)), sN)) * (0.06 + 0.94 * planetShadow);',
-        '  vec3 col = tex.rgb * ringTint * rLit * uGate;',
-        '  gl_FragColor = vec4(col, tex.a * uGate);',
+        '  float rLit = 0.14 * uGate + 1.26 * smoothstep(-0.42, 0.42, dot(normalize(rel + vec3(0.0001)), sN)) * (0.05 + 0.95 * planetShadow);',
+        '  float swMask = 1.0;',
+        '  if (uShadowMode > 0.5) {',
+        '    vec3 relR = rel / max(0.001, uPlanetRadius);',
+        '    vec3 sweepDir = normalize(vec3(0.95, -0.31, 0.0));',
+        '    vec3 perpDir = normalize(vec3(0.31, 0.95, 0.0));',
+        '    float rawS = dot(relR, sweepDir);',
+        '    float cS = clamp(rawS, -1.0, 1.0) + (rawS - clamp(rawS, -1.0, 1.0)) * 0.25;',
+        '    float pOff = clamp(dot(relR, perpDir), -1.2, 1.2);',
+        '    float sCoordR = cS + 0.16 * pOff * pOff;',
+        '    if (uShadowMode < 1.5) {',
+        '      swMask = smoothstep(uShadowLead - 0.30, uShadowLead + 0.30, sCoordR);',
+        '    } else {',
+        '      swMask = 1.0 - smoothstep(uShadowTrail - 0.30, uShadowTrail + 0.30, sCoordR);',
+        '    }',
+        '  }',
+        '  float revMask = 1.0;',
+        '  float tipGlow = 0.0;',
+        '  if (uRingReveal < 0.999) {',
+        '    float ang = fract((atan(vLocalPos.y, vLocalPos.x) / 6.2831853) + uRingPhaseOffset);',
+        '    float head = uRingReveal * 1.18;',
+        '    float headMask = 1.0 - smoothstep(head - 0.18, head, ang);',
+        '    float tailJoin = mix(smoothstep(0.0, 0.08, ang), 1.0, smoothstep(0.95, 1.16, head));',
+        '    revMask = headMask * tailJoin;',
+        '    float activeTip = smoothstep(0.02, 0.14, uRingReveal) * (1.0 - smoothstep(0.86, 1.0, uRingReveal));',
+        '    tipGlow = smoothstep(head - 0.22, head - 0.06, ang) * (1.0 - smoothstep(head - 0.06, head, ang)) * activeTip;',
+        '  }',
+        '  vec3 col = (tex.rgb * ringTint * rLit + ringTint * tipGlow * 1.15) * uGate * swMask * revMask;',
+        '  gl_FragColor = vec4(col, clamp(tex.a + tipGlow * 0.35, 0.0, 1.0) * uGate * swMask * revMask);',
         '  #include <tonemapping_fragment>',
         '  #include <encodings_fragment>',
         '}'
@@ -2518,6 +2985,12 @@
     return shellMesh;
   }
 
+  function ensureSolarIntroBuilt() {
+    if (solarIntroGroup) return;
+    buildSolarIntro();
+    disableFogOnSubtree(solarIntroGroup);
+  }
+
   function buildSolarIntro() {
     buildIntroTextures();
     solarIntroGroup = new THREE.Group();
@@ -2562,7 +3035,10 @@
     sfGeo.setAttribute('color', new THREE.BufferAttribute(sfCol, 3));
     sfGeo.setAttribute('aSize', new THREE.BufferAttribute(sfSize, 1));
     var sfMat = new THREE.ShaderMaterial({
-      uniforms: { uScale: { value: cinemaMode ? 1450.0 : 1120.0 } },
+      uniforms: {
+        uScale: { value: cinemaMode ? 1450.0 : 1120.0 },
+        uOpacity: { value: 1.0 }
+      },
       vertexShader: [
         'attribute float aSize;',
         'attribute vec3 color;',
@@ -2576,6 +3052,7 @@
         '}'
       ].join('\n'),
       fragmentShader: [
+        'uniform float uOpacity;',
         'varying vec3 vColor;',
         'void main() {',
         '  vec2 d = (gl_PointCoord - 0.5) * 2.0;',
@@ -2584,13 +3061,14 @@
         '  float g1 = exp(-r2 * 7.2);',
         '  float g2 = exp(-r2 * 2.4) * 0.22;',
         '  float edge = smoothstep(1.0, 0.20, r2);',
-        '  float a = (g1 + g2) * edge * 0.88;',
+        '  float a = (g1 + g2) * edge * 0.88 * uOpacity;',
         '  gl_FragColor = vec4(vColor * (0.80 + g1 * 0.35), a);',
         '}'
       ].join('\n'),
       transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
     });
     introStarfield = new THREE.Points(sfGeo, sfMat);
+    introStarfield.renderOrder = 0;
     solarIntroGroup.add(introStarfield);
 
     // Act 1: Level Majestic Deep-Space Solar System fly-in toward fiery SDO Sun at (0, 0, -390)
@@ -2792,14 +3270,24 @@
     introMontageAtmoMat = new THREE.ShaderMaterial({
       uniforms: {
         uColor: { value: new THREE.Color(0.3, 0.7, 1.0) },
+        uColorB: { value: new THREE.Color(0.3, 0.7, 1.0) },
         uIntensity: { value: 0.9 },
-        uSunDir: { value: new THREE.Vector3(1.0, 0.0, 0.0) }
+        uIntensityB: { value: 0.9 },
+        uSunDir: { value: new THREE.Vector3(1.0, 0.0, 0.0) },
+        uSunDirB: { value: new THREE.Vector3(1.0, 0.0, 0.0) },
+        uPlanetCenter: { value: new THREE.Vector3(0.0, -0.15, 0.0) },
+        uPlanetRadius: { value: 4.10 },
+        uShadowActive: { value: 0.0 },
+        uShadowLead: { value: -2.0 },
+        uShadowTrail: { value: -5.0 }
       },
       vertexShader: [
         'varying vec3 vNormalW;',
         'varying vec3 vViewW;',
+        'varying vec3 vWorldPos;',
         'void main() {',
         '  vec4 wp = modelMatrix * vec4(position, 1.0);',
+        '  vWorldPos = wp.xyz;',
         '  vNormalW = normalize(mat3(modelMatrix) * normal);',
         '  vViewW = normalize(cameraPosition - wp.xyz);',
         '  gl_Position = projectionMatrix * viewMatrix * wp;',
@@ -2807,15 +3295,53 @@
       ].join('\n'),
       fragmentShader: [
         'uniform vec3 uColor;',
+        'uniform vec3 uColorB;',
         'uniform float uIntensity;',
+        'uniform float uIntensityB;',
         'uniform vec3 uSunDir;',
+        'uniform vec3 uSunDirB;',
+        'uniform vec3 uPlanetCenter;',
+        'uniform float uPlanetRadius;',
+        'uniform float uShadowActive;',
+        'uniform float uShadowLead;',
+        'uniform float uShadowTrail;',
         'varying vec3 vNormalW;',
         'varying vec3 vViewW;',
+        'varying vec3 vWorldPos;',
         'void main() {',
         '  float d = max(0.0, dot(-vNormalW, vViewW));',
-        '  float sunMask = smoothstep(-0.20, 0.52, dot(vNormalW, normalize(uSunDir)));',
-        '  float rim = pow(clamp(1.0 - d, 0.0, 1.0), 3.4) * smoothstep(0.0, 0.52, d) * sunMask;',
-        '  gl_FragColor = vec4(uColor * rim * uIntensity, rim * uIntensity);',
+        '  float baseRim = pow(clamp(1.0 - d, 0.0, 1.0), 3.4) * smoothstep(0.0, 0.52, d);',
+        '  vec3 relP = (vWorldPos - uPlanetCenter) / max(0.001, uPlanetRadius);',
+        '  vec3 sweepDir = normalize(vec3(0.95, -0.31, 0.0));',
+        '  vec3 perpDir = normalize(vec3(0.31, 0.95, 0.0));',
+        '  float pOff = dot(relP, perpDir);',
+        '  float sCoord = dot(relP, sweepDir) + 0.16 * pOff * pOff;',
+        '  vec3 outCol = vec3(0.0);',
+        '  float outInt = 0.0;',
+        '  if (uShadowActive < 0.5) {',
+        '    float sunMask = smoothstep(-0.20, 0.52, dot(vNormalW, normalize(uSunDir)));',
+        '    outInt = baseRim * sunMask * uIntensity;',
+        '    outCol = uColor * outInt;',
+        '  } else if (uShadowActive > 1.5) {',
+        '    float maskA = smoothstep(uShadowLead - 0.30, uShadowLead + 0.30, sCoord);',
+        '    float sunMask = smoothstep(-0.20, 0.52, dot(vNormalW, normalize(uSunDir)));',
+        '    outInt = baseRim * sunMask * uIntensity * smoothstep(0.02, 0.65, maskA);',
+        '    outCol = uColor * outInt;',
+        '  } else {',
+        '    float maskA = smoothstep(uShadowLead - 0.30, uShadowLead + 0.30, sCoord);',
+        '    float maskB = 1.0 - smoothstep(uShadowTrail - 0.30, uShadowTrail + 0.30, sCoord);',
+        '    float midS = 0.5 * (uShadowLead + uShadowTrail);',
+        '    if (sCoord > midS) {',
+        '      float sunMaskA = smoothstep(-0.20, 0.52, dot(vNormalW, normalize(uSunDir)));',
+        '      outInt = baseRim * sunMaskA * uIntensity * smoothstep(0.02, 0.65, maskA);',
+        '      outCol = uColor * outInt;',
+        '    } else {',
+        '      float sunMaskB = smoothstep(-0.20, 0.52, dot(vNormalW, normalize(uSunDirB)));',
+        '      outInt = baseRim * sunMaskB * uIntensityB * smoothstep(0.02, 0.65, maskB);',
+        '      outCol = uColorB * outInt;',
+        '    }',
+        '  }',
+        '  gl_FragColor = vec4(outCol, outInt);',
         '}'
       ].join('\n'),
       transparent: true, blending: THREE.AdditiveBlending, side: THREE.BackSide, depthWrite: false
@@ -2830,34 +3356,39 @@
     introMontageUranusRing = new THREE.Mesh(new THREE.RingGeometry(1.48, 1.86, ringSeg, 1), introMontageUranusRingMat);
     introMontageUranusRing.visible = false;
 
-    // Hair-thin Neptunian ring for Neptune giant horizon close-up
-    introMontageNeptuneRingMat = new THREE.MeshBasicMaterial({
-      color: 0xA8DCFF, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false
-    });
-    introMontageNeptuneRing = new THREE.Mesh(new THREE.RingGeometry(1.42, 1.445, ringSeg, 1), introMontageNeptuneRingMat);
+    // Hair-thin Neptunian ring with shadow sweep & planet shadow support
+    introMontageNeptuneRingMat = createIntroRingMaterial(1.40, 1.46, 0.0);
+    introMontageNeptuneRingMat.uniforms.uMap.value = introNeptuneRingTex;
+    introMontageNeptuneRing = new THREE.Mesh(new THREE.RingGeometry(1.40, 1.46, ringSeg, 1), introMontageNeptuneRingMat);
     introMontageNeptuneRing.visible = false;
+
+    introMontageMesh.renderOrder = 1;
+    introMontageRing.renderOrder = 2;
+    introMontageUranusRing.renderOrder = 2;
+    introMontageNeptuneRing.renderOrder = 2;
+    introMontageAtmo.renderOrder = 3;
 
     introMontageGroup.add(introMontageMesh, introMontageAtmo, introMontageRing, introMontageUranusRing, introMontageNeptuneRing);
     introMontageGroup.visible = false;
     solarIntroGroup.add(introMontageGroup);
 
-    // Act 3: Fiery SDO Sun + Balanced Chiaroscuro Sequential Right-Side Planet Parade
+    // Act 3: Fiery SDO Sun + Balanced Chiaroscuro Sequential Left-Shifted Planet Parade
     introParadeGroup = new THREE.Group();
     introParadeSunMat = createSunShaderMaterial(introTexMap.sun || makeSunTexture());
-    var paradeSunMesh = new THREE.Mesh(new THREE.SphereGeometry(16.5, sphSegW, sphSegH), introParadeSunMat);
-    paradeSunMesh.position.set(-20.5, 0.5, -24.0);
+    var paradeSunMesh = new THREE.Mesh(new THREE.SphereGeometry(19.0, sphSegW, sphSegH), introParadeSunMat);
+    paradeSunMesh.position.set(PARADE_SUN_POS[0], PARADE_SUN_POS[1], PARADE_SUN_POS[2]);
     introParadeSunGlowMat = new THREE.SpriteMaterial({
       map: makeGlowTexture('rgba(255, 225, 165, 0.72)', 'rgba(255, 130, 38, 0.24)'),
       transparent: true, opacity: 1.0, blending: THREE.AdditiveBlending, depthWrite: false
     });
     var paradeSunInnerGlow = new THREE.Sprite(introParadeSunGlowMat);
     paradeSunInnerGlow.position.copy(paradeSunMesh.position);
-    paradeSunInnerGlow.scale.set(50, 50, 1);
+    paradeSunInnerGlow.scale.set(58, 58, 1);
     introParadeSunRaysMat = new THREE.MeshBasicMaterial({
       map: makeSolarRaysTexture(), transparent: true, opacity: 0.28,
       blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
     });
-    introParadeSunRaysMesh = new THREE.Mesh(new THREE.PlaneGeometry(92, 92), introParadeSunRaysMat);
+    introParadeSunRaysMesh = new THREE.Mesh(new THREE.PlaneGeometry(106, 106), introParadeSunRaysMat);
     introParadeSunRaysMesh.position.copy(paradeSunMesh.position);
     introParadeSunCoronaMat = new THREE.SpriteMaterial({
       map: makeGlowTexture('rgba(255, 185, 90, 0.65)', 'rgba(220, 75, 15, 0.18)'),
@@ -2865,25 +3396,25 @@
     });
     var paradeSunCorona = new THREE.Sprite(introParadeSunCoronaMat);
     paradeSunCorona.position.copy(paradeSunMesh.position);
-    paradeSunCorona.scale.set(70, 70, 1);
+    paradeSunCorona.scale.set(80, 80, 1);
     introParadeSunFlareMat = new THREE.SpriteMaterial({
       map: makeAnamorphicFlareTexture(), transparent: true, opacity: 0.20,
       blending: THREE.AdditiveBlending, depthWrite: false
     });
     var paradeSunFlare = new THREE.Sprite(introParadeSunFlareMat);
     paradeSunFlare.position.copy(paradeSunMesh.position);
-    paradeSunFlare.scale.set(94, 6.5, 1);
+    paradeSunFlare.scale.set(108, 7.5, 1);
     introParadeGroup.add(paradeSunMesh, paradeSunInnerGlow, introParadeSunRaysMesh, paradeSunCorona, paradeSunFlare);
 
     var paradeSpecs = [
-      { key: 'mercury', r: 0.55, start: [54.0, -2.0, -5.0], end: [2.5, -0.3, -10.0],  atmo: [0.68, 0.66, 0.62], bump: 0.90, idx: 0, ring: null, isEarth: false },
-      { key: 'venus',   r: 0.88, start: [55.0, -2.2, -2.5], end: [4.8, -0.6, -7.5],   atmo: [0.96, 0.78, 0.44], bump: 0.26, idx: 1, ring: null, isEarth: false },
-      { key: 'earth',   r: 0.96, start: [55.5, -2.4,  0.2], end: [7.3, -0.9, -4.8],   atmo: [0.32, 0.68, 1.00], bump: 0.42, idx: 2, ring: null, isEarth: true },
-      { key: 'mars',    r: 0.72, start: [56.0, -2.5,  2.8], end: [9.8, -1.2, -2.2],   atmo: [0.92, 0.42, 0.24], bump: 0.80, idx: 3, ring: null, isEarth: false },
-      { key: 'jupiter', r: 3.45, start: [58.0, -2.8,  7.0], end: [14.5, -1.7, 2.2],   atmo: [0.95, 0.68, 0.38], bump: 0.40, idx: 4, ring: null, isEarth: false },
-      { key: 'saturn',  r: 2.65, start: [60.0, -3.2, 11.0], end: [23.6, -2.2, 6.2],   atmo: [0.92, 0.80, 0.56], bump: 0.22, idx: 5, ring: 'saturn', isEarth: false },
-      { key: 'uranus',  r: 1.45, start: [57.0, -3.5, 14.0], end: [31.2, -2.6, 9.4],   atmo: [0.55, 0.88, 0.96], bump: 0.18, idx: 6, ring: 'uranus', isEarth: false },
-      { key: 'neptune', r: 1.42, start: [56.0, -3.8, 16.0], end: [35.6, -2.9, 11.4],  atmo: [0.28, 0.54, 1.00], bump: 0.25, idx: 7, ring: null, isEarth: false }
+      { key: 'mercury', r: 0.56,         start: [58.0, -2.0, -5.0], end: [-5.8, -0.35, -10.0], atmo: [0.68, 0.66, 0.62], bump: 0.90, idx: 0, ring: null, isEarth: false },
+      { key: 'venus',   r: 0.90,         start: [59.0, -2.2, -2.5], end: [-3.0, -0.60, -7.5],  atmo: [0.96, 0.78, 0.44], bump: 0.26, idx: 1, ring: null, isEarth: false },
+      { key: 'earth',   r: 0.98,         start: [60.0, -2.4,  0.2], end: [ 0.0, -0.85, -4.8],  atmo: [0.32, 0.68, 1.00], bump: 0.42, idx: 2, ring: null, isEarth: true },
+      { key: 'mars',    r: 0.74,         start: [61.0, -2.5,  2.8], end: [ 2.9, -1.10, -2.2],  atmo: [0.92, 0.42, 0.24], bump: 0.80, idx: 3, ring: null, isEarth: false },
+      { key: 'jupiter', r: PARADE_JUP_R, start: [62.0, -2.8,  7.0], end: PARADE_JUP_END,       atmo: [0.95, 0.68, 0.38], bump: 0.40, idx: 4, ring: null, isEarth: false },
+      { key: 'saturn',  r: 2.65,         start: [64.0, -3.2, 11.0], end: [19.4, -2.05, 6.2],   atmo: [0.92, 0.80, 0.56], bump: 0.22, idx: 5, ring: 'saturn', isEarth: false },
+      { key: 'uranus',  r: 1.48,         start: [62.0, -3.5, 14.0], end: [27.8, -2.45, 9.4],   atmo: [0.55, 0.88, 0.96], bump: 0.18, idx: 6, ring: 'uranus', isEarth: false },
+      { key: 'neptune', r: 1.44,         start: [60.0, -3.8, 16.0], end: [33.2, -2.75, 11.4],  atmo: [0.28, 0.54, 1.00], bump: 0.25, idx: 7, ring: null, isEarth: false }
     ];
     paradeSpecs.forEach(function (ps) {
       var pg = new THREE.Group();
@@ -2891,15 +3422,64 @@
       var endV = new THREE.Vector3(ps.end[0], ps.end[1], ps.end[2]);
       pg.position.copy(startV);
       var keepOpaque = (ps.key === 'jupiter');
-      var pMat = createIntroBacklitMaterial(introTexMap[ps.key], ps.atmo, ps.bump, [-20.5, 0.5, -24.0], ps.isEarth, keepOpaque);
-      pMat.uniforms.uParadeRim.value = 1.0;
-      var pm = new THREE.Mesh(new THREE.SphereGeometry(ps.r, sphSegW, sphSegH), pMat);
-      pg.add(pm);
-      var pAtmoMat = null;
-      if (ps.key !== 'mercury') {
-        var am = addAtmoShell(pg, ps.r, ps.atmo, ps.isEarth ? 0.86 : 0.46);
-        pAtmoMat = am.material;
-        introParadeAtmoMats.push({ mat: pAtmoMat, base: ps.isEarth ? 0.86 : 0.46, isJup: keepOpaque });
+      var pMat, pm, pAtmoMat = null, pHaloMat = null;
+      if (keepOpaque) {
+        pMat = createJupiterShaderMaterial(texCache.jupiter || introTexMap.jupiter, 1.0, true);
+        pm = new THREE.Mesh(new THREE.SphereGeometry(ps.r, 64, 48), pMat);
+        pm.scale.set(1, 0.935, 1);
+        pg.add(pm);
+
+        var pJupAtmo = new THREE.Mesh(
+          new THREE.SphereGeometry(ps.r * 1.034, 48, 36),
+          new THREE.ShaderMaterial({
+            uniforms: {
+              uWarm: { value: new THREE.Color(1.0, 0.80, 0.54) },
+              uCool: { value: new THREE.Color(0.32, 0.68, 1.0) }
+            },
+            vertexShader: [
+              'varying vec3 vNormalW;',
+              'varying vec3 vViewW;',
+              'void main() {',
+              '  vec4 wp = modelMatrix * vec4(position, 1.0);',
+              '  vNormalW = normalize(mat3(modelMatrix) * normal);',
+              '  vViewW = normalize(cameraPosition - wp.xyz);',
+              '  gl_Position = projectionMatrix * viewMatrix * wp;',
+              '}'
+            ].join('\n'),
+            fragmentShader: [
+              'uniform vec3 uWarm;',
+              'uniform vec3 uCool;',
+              'varying vec3 vNormalW;',
+              'varying vec3 vViewW;',
+              'void main() {',
+              '  float d = max(0.0, dot(-vNormalW, vViewW));',
+              '  float rim = pow(clamp(1.0 - d, 0.0, 1.0), 3.6) * smoothstep(0.0, 0.58, d);',
+              '  vec3 col = mix(uCool, uWarm, smoothstep(-0.3, 0.5, vNormalW.y));',
+              '  gl_FragColor = vec4(col * rim * 0.42, rim * 0.42);',
+              '}'
+            ].join('\n'),
+            transparent: true, blending: THREE.AdditiveBlending, side: THREE.BackSide, depthWrite: false
+          })
+        );
+        pm.add(pJupAtmo);
+
+        var pHaloTex = makeGlowTexture('rgba(255, 190, 130, 0.24)', 'rgba(212, 125, 75, 0.06)');
+        pHaloMat = new THREE.SpriteMaterial({
+          map: pHaloTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.0
+        });
+        var pHalo = new THREE.Sprite(pHaloMat);
+        pHalo.scale.set(ps.r * 2.65, ps.r * 2.48, 1);
+        pg.add(pHalo);
+      } else {
+        pMat = createIntroBacklitMaterial(introTexMap[ps.key], ps.atmo, ps.bump, PARADE_SUN_POS, ps.isEarth, false);
+        pMat.uniforms.uParadeRim.value = 1.0;
+        pm = new THREE.Mesh(new THREE.SphereGeometry(ps.r, sphSegW, sphSegH), pMat);
+        pg.add(pm);
+        if (ps.key !== 'mercury') {
+          var am = addAtmoShell(pg, ps.r, ps.atmo, ps.isEarth ? 0.86 : 0.46);
+          pAtmoMat = am.material;
+          introParadeAtmoMats.push({ mat: pAtmoMat, base: ps.isEarth ? 0.86 : 0.46, isJup: false });
+        }
       }
       var pRingMat = null;
       if (ps.ring === 'saturn') {
@@ -2923,11 +3503,11 @@
       }
       introParadeGroup.add(pg);
       introParadePlanets.push({
-        group: pg, mesh: pm, mat: pMat, atmoMat: pAtmoMat, ringMat: pRingMat,
+        group: pg, mesh: pm, mat: pMat, atmoMat: pAtmoMat, haloMat: pHaloMat, ringMat: pRingMat,
         startPos: startV, endPos: endV, radius: ps.r, idx: ps.idx, isJup: keepOpaque
       });
 
-      var sunPosP = new THREE.Vector3(-20.5, 0.5, -24.0);
+      var sunPosP = new THREE.Vector3(PARADE_SUN_POS[0], PARADE_SUN_POS[1], PARADE_SUN_POS[2]);
       var relEnd = endV.clone().sub(sunPosP);
       var orbRad = Math.hypot(relEnd.x, relEnd.z);
       var baseTheta = Math.atan2(relEnd.z, relEnd.x);
@@ -2949,13 +3529,731 @@
     scene.add(solarIntroGroup);
   }
 
-  function applyIntroAtTime(tSec, dt) {
-    if (!introOverlayEl) {
+  function makeScaleBadgeTex(topText, botText, accentHex) {
+    var c = document.createElement('canvas');
+    c.width = 768;
+    c.height = 176;
+    var g = c.getContext('2d');
+    g.clearRect(0, 0, c.width, c.height);
+
+    // Chamfered dark sapphire HUD badge with metallic trim & corner ticks
+    var bgGrad = g.createLinearGradient(0, 12, 0, 164);
+    bgGrad.addColorStop(0.0, 'rgba(8, 16, 32, 0.92)');
+    bgGrad.addColorStop(1.0, 'rgba(4, 9, 20, 0.88)');
+    g.fillStyle = bgGrad;
+    g.beginPath();
+    g.moveTo(22, 12);
+    g.lineTo(746, 12);
+    g.lineTo(756, 34);
+    g.lineTo(756, 164);
+    g.lineTo(26, 164);
+    g.lineTo(12, 140);
+    g.lineTo(12, 22);
+    g.closePath();
+    g.fill();
+
+    g.strokeStyle = accentHex;
+    g.lineWidth = 3;
+    g.stroke();
+
+    // Inner hairline + corner highlights
+    g.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.moveTo(36, 92);
+    g.lineTo(732, 92);
+    g.stroke();
+
+    g.fillStyle = accentHex;
+    g.fillRect(24, 24, 16, 4);
+    g.fillRect(728, 148, 16, 4);
+
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = '#FFFFFF';
+    g.font = '600 42px "Russo One", "Manrope", "Segoe UI", sans-serif';
+    g.fillText(topText, 384, 58);
+
+    g.fillStyle = accentHex;
+    g.font = '500 30px "IBM Plex Mono", "Consolas", monospace';
+    g.fillText(botText, 384, 126);
+
+    var t = new THREE.CanvasTexture(c);
+    t.encoding = THREE.sRGBEncoding;
+    t.anisotropy = 4;
+    return t;
+  }
+
+  function makeScaleVerdictTex() {
+    var c = document.createElement('canvas');
+    c.width = 1024;
+    c.height = 210;
+    var g = c.getContext('2d');
+    g.clearRect(0, 0, c.width, c.height);
+
+    var gr = g.createLinearGradient(60, 0, 964, 0);
+    gr.addColorStop(0.0, 'rgba(255, 168, 72, 0)');
+    gr.addColorStop(0.16, 'rgba(12, 18, 30, 0.90)');
+    gr.addColorStop(0.84, 'rgba(12, 18, 30, 0.90)');
+    gr.addColorStop(1.0, 'rgba(255, 168, 72, 0)');
+    g.fillStyle = gr;
+    g.fillRect(50, 18, 924, 174);
+
+    g.strokeStyle = 'rgba(255, 190, 108, 0.85)';
+    g.lineWidth = 2.5;
+    g.beginPath();
+    g.moveTo(130, 20); g.lineTo(894, 20);
+    g.moveTo(130, 190); g.lineTo(894, 190);
+    g.stroke();
+
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    var tGrad = g.createLinearGradient(0, 44, 0, 122);
+    tGrad.addColorStop(0, '#FFF8E8');
+    tGrad.addColorStop(0.55, '#FFD088');
+    tGrad.addColorStop(1, '#F08C3E');
+    g.shadowColor = 'rgba(255, 158, 62, 0.55)';
+    g.shadowBlur = 18;
+    g.fillStyle = tGrad;
+    g.font = '400 54px "Russo One", "Manrope", "Segoe UI", sans-serif';
+    g.fillText('ЮПИТЕР ТЯЖЕЛЕЕ В 2,5 РАЗА', 512, 86);
+
+    g.shadowBlur = 0;
+    g.fillStyle = 'rgba(182, 224, 255, 0.88)';
+    g.font = '500 22px "IBM Plex Mono", "Consolas", monospace';
+    g.fillText('318 МАСС ЗЕМЛИ ПРОТИВ 129 · МАСШТАБ ПЛАНЕТ 1:1', 512, 152);
+
+    var t = new THREE.CanvasTexture(c);
+    t.encoding = THREE.sRGBEncoding;
+    t.anisotropy = 4;
+    return t;
+  }
+
+  function makeScaleMetalTexture() {
+    var c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 256;
+    var g = c.getContext('2d');
+    var bg = g.createLinearGradient(0, 0, 512, 256);
+    bg.addColorStop(0.0, '#8FA2BA');
+    bg.addColorStop(0.5, '#C4D2E4');
+    bg.addColorStop(1.0, '#7B8EA8');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, 512, 256);
+
+    for (var y = 0; y < 256; y += 2) {
+      var a = 0.04 + ((y * 17) % 13) * 0.008;
+      g.fillStyle = (y % 4 === 0) ? ('rgba(255,255,255,' + a + ')') : ('rgba(12,18,28,' + a + ')');
+      g.fillRect(0, y, 512, 1);
+    }
+    g.strokeStyle = 'rgba(20, 28, 42, 0.35)';
+    g.lineWidth = 2;
+    for (var px = 64; px < 512; px += 128) {
+      g.beginPath();
+      g.moveTo(px, 0);
+      g.lineTo(px, 256);
+      g.stroke();
+    }
+    var t = new THREE.CanvasTexture(c);
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.encoding = THREE.sRGBEncoding;
+    return t;
+  }
+
+  function makeScaleDialTexture() {
+    var c = document.createElement('canvas');
+    c.width = 1024;
+    c.height = 1024;
+    var g = c.getContext('2d');
+    g.clearRect(0, 0, 1024, 1024);
+
+    var cx = 512, cy = 512;
+    var bg = g.createRadialGradient(cx, cy, 80, cx, cy, 480);
+    bg.addColorStop(0.0, 'rgba(10, 16, 28, 0.92)');
+    bg.addColorStop(0.75, 'rgba(16, 26, 44, 0.88)');
+    bg.addColorStop(1.0, 'rgba(28, 40, 62, 0.94)');
+    g.fillStyle = bg;
+    g.beginPath();
+    g.arc(cx, cy, 476, Math.PI, 0);
+    g.closePath();
+    g.fill();
+
+    // Subtle concentric vernier rings
+    g.strokeStyle = 'rgba(160, 205, 240, 0.24)';
+    g.lineWidth = 2;
+    [320, 385, 448].forEach(function (rr) {
+      g.beginPath();
+      g.arc(cx, cy, rr, Math.PI * 1.04, -Math.PI * 0.04);
+      g.stroke();
+    });
+
+    // Left (ice) & right (amber) calibration arcs
+    g.lineWidth = 8;
+    g.strokeStyle = 'rgba(108, 212, 255, 0.55)';
+    g.beginPath();
+    g.arc(cx, cy, 460, Math.PI * 1.06, Math.PI * 1.44);
+    g.stroke();
+
+    g.strokeStyle = 'rgba(255, 180, 92, 0.62)';
+    g.beginPath();
+    g.arc(cx, cy, 460, Math.PI * 1.56, Math.PI * 1.94);
+    g.stroke();
+
+    // Precision degree ticks (-72..+72 deg)
+    for (var deg = -72; deg <= 72; deg += 3) {
+      var ang = -Math.PI * 0.5 + (deg * Math.PI) / 180;
+      var isMajor = (deg % 15 === 0);
+      var isMid = (deg % 9 === 0);
+      var rOut = 446;
+      var rIn = isMajor ? 392 : (isMid ? 412 : 426);
+      g.strokeStyle = deg === 0
+        ? '#FFE4A8'
+        : (deg < 0 ? 'rgba(130, 215, 255, ' + (isMajor ? '0.92' : '0.45') + ')' : 'rgba(255, 195, 118, ' + (isMajor ? '0.92' : '0.45') + ')');
+      g.lineWidth = deg === 0 ? 5 : (isMajor ? 3.2 : 1.5);
+      g.beginPath();
+      g.moveTo(cx + Math.cos(ang) * rIn, cy + Math.sin(ang) * rIn);
+      g.lineTo(cx + Math.cos(ang) * rOut, cy + Math.sin(ang) * rOut);
+      g.stroke();
+    }
+
+    // Center 0-deg golden diamond indicator
+    g.fillStyle = '#FFD382';
+    g.beginPath();
+    g.moveTo(cx, cy - 375);
+    g.lineTo(cx + 12, cy - 355);
+    g.lineTo(cx, cy - 335);
+    g.lineTo(cx - 12, cy - 355);
+    g.closePath();
+    g.fill();
+
+    var t = new THREE.CanvasTexture(c);
+    t.encoding = THREE.sRGBEncoding;
+    t.anisotropy = 4;
+    return t;
+  }
+
+  function makePanTopTexture(accentHex, ringRgba) {
+    var c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 512;
+    var g = c.getContext('2d');
+    var cx = 256, cy = 256;
+
+    var bg = g.createRadialGradient(cx, cy, 12, cx, cy, 250);
+    bg.addColorStop(0.0, '#1E293D');
+    bg.addColorStop(0.55, '#131C2D');
+    bg.addColorStop(0.92, '#0D1320');
+    bg.addColorStop(1.0, '#27354C');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, 512, 512);
+
+    // Concentric engraved measurement rings
+    [54, 112, 168, 218, 240].forEach(function (rr, idx) {
+      g.strokeStyle = idx >= 3 ? ringRgba : 'rgba(185, 215, 240, 0.20)';
+      g.lineWidth = idx === 4 ? 4 : 1.8;
+      g.beginPath();
+      g.arc(cx, cy, rr, 0, Math.PI * 2);
+      g.stroke();
+    });
+
+    // 24 compass ticks
+    for (var i = 0; i < 24; i++) {
+      var a = (i / 24) * Math.PI * 2;
+      var maj = (i % 6 === 0);
+      g.strokeStyle = maj ? accentHex : 'rgba(200, 222, 245, 0.28)';
+      g.lineWidth = maj ? 3 : 1.4;
+      g.beginPath();
+      g.moveTo(cx + Math.cos(a) * (maj ? 204 : 216), cy + Math.sin(a) * (maj ? 204 : 216));
+      g.lineTo(cx + Math.cos(a) * 234, cy + Math.sin(a) * 234);
+      g.stroke();
+    }
+
+    // Subtle crosshair lines
+    g.strokeStyle = 'rgba(200, 222, 245, 0.14)';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.moveTo(cx - 196, cy); g.lineTo(cx + 196, cy);
+    g.moveTo(cx, cy - 196); g.lineTo(cx, cy + 196);
+    g.stroke();
+
+    var t = new THREE.CanvasTexture(c);
+    t.encoding = THREE.sRGBEncoding;
+    t.anisotropy = 4;
+    return t;
+  }
+
+  function buildMassScale() {
+    massScaleGroup = new THREE.Group();
+    massScaleGroup.position.set(-2.8, -4.6, 0);
+    massScaleGroup.visible = false;
+    scalePlanets = [];
+    scaleDynamicMats = [];
+
+    function regDynMat(m, baseOp) {
+      scaleDynamicMats.push({ mat: m, base: baseOp !== undefined ? baseOp : 1.0 });
+      return m;
+    }
+
+    var metalTex = makeScaleMetalTexture();
+    var dialTex = makeScaleDialTexture();
+
+    var darkTitaniumMat = regDynMat(new THREE.MeshStandardMaterial({
+      color: 0x35455C, map: metalTex, metalness: 0.56, roughness: 0.30,
+      emissive: 0x0C1320, emissiveIntensity: 0.35, transparent: true, opacity: 1
+    }), 1.0);
+    var obsidianMat = regDynMat(new THREE.MeshStandardMaterial({
+      color: 0x161D2B, metalness: 0.42, roughness: 0.36,
+      emissive: 0x070B12, emissiveIntensity: 0.25, transparent: true, opacity: 1
+    }), 1.0);
+    var satinBrassMat = regDynMat(new THREE.MeshStandardMaterial({
+      color: 0xDFAC62, metalness: 0.62, roughness: 0.24,
+      emissive: 0x4A2B0A, emissiveIntensity: 0.32, transparent: true, opacity: 1
+    }), 1.0);
+    var polishedSteelMat = regDynMat(new THREE.MeshStandardMaterial({
+      color: 0xA9C2DC, metalness: 0.65, roughness: 0.20,
+      emissive: 0x1B2D44, emissiveIntensity: 0.24, transparent: true, opacity: 1
+    }), 1.0);
+    var iceGlowMat = regDynMat(new THREE.MeshBasicMaterial({
+      color: 0x6CD4FF, transparent: true, opacity: 0.92
+    }), 0.92);
+    var goldGlowMat = regDynMat(new THREE.MeshBasicMaterial({
+      color: 0xFFB45C, transparent: true, opacity: 0.94
+    }), 0.94);
+
+    // Local scale-only studio rim/specular lights (intensity = 0 when hidden so zero bleed to other slides)
+    scalePointLightA = new THREE.PointLight(0xFFEBD2, 0, 38, 1.5);
+    scalePointLightA.position.set(1.5, 13.5, 11.0);
+    scalePointLightA.visible = false;
+    scalePointLightB = new THREE.PointLight(0x78C8FF, 0, 32, 1.5);
+    scalePointLightB.position.set(-10.0, 6.0, 9.0);
+    scalePointLightB.visible = false;
+    massScaleGroup.add(scalePointLightA, scalePointLightB);
+
+    // 1. Multi-tiered Lathe Observatory Pedestal (y = -2.2 .. +0.6)
+    var pedPts = [
+      new THREE.Vector2(4.35, -2.20),
+      new THREE.Vector2(4.25, -1.92),
+      new THREE.Vector2(3.88, -1.78),
+      new THREE.Vector2(3.85, -1.55),
+      new THREE.Vector2(3.55, -1.42),
+      new THREE.Vector2(3.50, -1.16),
+      new THREE.Vector2(3.05, -0.96),
+      new THREE.Vector2(2.45, -0.64),
+      new THREE.Vector2(1.85, -0.26),
+      new THREE.Vector2(1.42,  0.14),
+      new THREE.Vector2(1.18,  0.46),
+      new THREE.Vector2(1.06,  0.62),
+      new THREE.Vector2(0.00,  0.62)
+    ];
+    var pedestalMesh = new THREE.Mesh(new THREE.LatheGeometry(pedPts, 56), obsidianMat);
+    massScaleGroup.add(pedestalMesh);
+
+    var pedRingIce = new THREE.Mesh(new THREE.TorusGeometry(4.02, 0.055, 14, 72), iceGlowMat);
+    pedRingIce.rotation.x = Math.PI / 2;
+    pedRingIce.position.y = -1.72;
+    var pedRingBrass = new THREE.Mesh(new THREE.TorusGeometry(2.68, 0.065, 14, 64), satinBrassMat);
+    pedRingBrass.rotation.x = Math.PI / 2;
+    pedRingBrass.position.y = -0.82;
+    var pedNeckBrass = new THREE.Mesh(new THREE.TorusGeometry(1.16, 0.06, 12, 48), satinBrassMat);
+    pedNeckBrass.rotation.x = Math.PI / 2;
+    pedNeckBrass.position.y = 0.56;
+    var pedUnderGlow = new THREE.Sprite(regDynMat(new THREE.SpriteMaterial({
+      map: makeGlowTexture('rgba(105, 195, 255, 0.35)', 'rgba(0,0,0,0)'),
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.28
+    }), 0.28));
+    pedUnderGlow.position.y = -2.18;
+    pedUnderGlow.scale.set(11.5, 4.2, 1);
+    massScaleGroup.add(pedRingIce, pedRingBrass, pedNeckBrass, pedUnderGlow);
+
+    // 4 Radial Buttress Ribs joining pedestal to column collar
+    for (var bi = 0; bi < 4; bi++) {
+      var bAng = Math.PI * 0.25 + bi * Math.PI * 0.5;
+      var p1b = new THREE.Vector3(Math.cos(bAng) * 3.25, -1.25, Math.sin(bAng) * 3.25);
+      var p2b = new THREE.Vector3(Math.cos(bAng) * 1.12,  0.48, Math.sin(bAng) * 1.12);
+      var ribMesh = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+        p1b,
+        new THREE.Vector3(Math.cos(bAng) * 2.15, -0.58, Math.sin(bAng) * 2.15),
+        p2b
+      ]), 18, 0.11, 10, false), darkTitaniumMat);
+      massScaleGroup.add(ribMesh);
+    }
+
+    // 2. Fluted Architectural Column + Armillary Meridian Ring + Forked Y-Saddle (y = 0.55 .. 10.6)
+    var colPts = [
+      new THREE.Vector2(1.06, 0.55),
+      new THREE.Vector2(0.86, 1.35),
+      new THREE.Vector2(0.76, 4.10),
+      new THREE.Vector2(0.90, 4.45),
+      new THREE.Vector2(0.72, 4.80),
+      new THREE.Vector2(0.60, 8.35),
+      new THREE.Vector2(0.82, 8.75),
+      new THREE.Vector2(0.68, 9.05),
+      new THREE.Vector2(0.00, 9.05)
+    ];
+    var colMesh = new THREE.Mesh(new THREE.LatheGeometry(colPts, 48), darkTitaniumMat);
+    massScaleGroup.add(colMesh);
+
+    for (var fi = 0; fi < 6; fi++) {
+      var fAng = (fi / 6) * Math.PI * 2;
+      var flute = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.072, 8.1, 8), satinBrassMat);
+      flute.position.set(Math.cos(fAng) * 0.74, 4.7, Math.sin(fAng) * 0.74);
+      flute.rotation.z = Math.cos(fAng) * 0.025;
+      flute.rotation.x = -Math.sin(fAng) * 0.025;
+      massScaleGroup.add(flute);
+    }
+
+    // Astrolabe armillary meridian rings encircling mid-column
+    var merGroup = new THREE.Group();
+    merGroup.position.set(0, 4.8, 0);
+    merGroup.rotation.set(0.55, 0.35, 0.25);
+    var merOuter = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.055, 14, 64), satinBrassMat);
+    var merInner = new THREE.Mesh(new THREE.TorusGeometry(1.42, 0.028, 12, 48), polishedSteelMat);
+    merInner.rotation.y = Math.PI * 0.38;
+    merGroup.add(merOuter, merInner);
+    massScaleGroup.add(merGroup);
+
+    // Forked fulcrum Y-saddle at y = 8.9 .. 10.6 + horizontal pivot axle
+    for (var sSign = -1; sSign <= 1; sSign += 2) {
+      var cheekCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 8.85, 0),
+        new THREE.Vector3(sSign * 0.42, 9.45, 0),
+        new THREE.Vector3(sSign * 0.56, 10.42, 0)
+      ]);
+      var cheekMesh = new THREE.Mesh(new THREE.TubeGeometry(cheekCurve, 18, 0.14, 12, false), satinBrassMat);
+      massScaleGroup.add(cheekMesh);
+    }
+    var pivotAxle = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 1.38, 24), polishedSteelMat);
+    pivotAxle.rotation.x = Math.PI / 2;
+    pivotAxle.position.y = 10.40;
+    var fulcrumJewel = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), goldGlowMat);
+    fulcrumJewel.position.set(0, 10.40, 0.72);
+    massScaleGroup.add(pivotAxle, fulcrumJewel);
+
+    // 3. Engraved Semicircular Astrolabe Protractor Dial & Finial Crown (y = 10.4)
+    var dialMat = regDynMat(new THREE.MeshBasicMaterial({
+      map: dialTex, transparent: true, opacity: 0.96, side: THREE.DoubleSide, depthWrite: false
+    }), 0.96);
+    var dialPlate = new THREE.Mesh(new THREE.CircleGeometry(2.85, 64, 0, Math.PI), dialMat);
+    dialPlate.position.set(0, 10.40, -0.44);
+    var dialArch = new THREE.Mesh(new THREE.TorusGeometry(2.88, 0.085, 14, 64, Math.PI), satinBrassMat);
+    dialArch.position.set(0, 10.40, -0.42);
+    var dialInnerArch = new THREE.Mesh(new THREE.TorusGeometry(2.05, 0.032, 10, 48, Math.PI), polishedSteelMat);
+    dialInnerArch.position.set(0, 10.40, -0.40);
+    var finialBase = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 12), satinBrassMat);
+    finialBase.position.set(0, 13.38, -0.42);
+    var finialSpire = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.55, 8), satinBrassMat);
+    finialSpire.position.set(0, 13.72, -0.42);
+    massScaleGroup.add(dialPlate, dialArch, dialInnerArch, finialBase, finialSpire);
+
+    // Sculpted pointer needle + counterweight teardrop
+    scalePointerPivot = new THREE.Group();
+    scalePointerPivot.position.set(0, 10.40, -0.28);
+    var needleCone = new THREE.Mesh(new THREE.ConeGeometry(0.10, 2.52, 4), goldGlowMat);
+    needleCone.position.y = 1.28;
+    var needleBezel = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.05, 12, 24), satinBrassMat);
+    var needleCounter = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.58, 10), satinBrassMat);
+    needleCounter.rotation.x = Math.PI;
+    needleCounter.position.y = -0.62;
+    scalePointerPivot.add(needleCone, needleBezel, needleCounter);
+    massScaleGroup.add(scalePointerPivot);
+
+    // 4. Truss-Engineered Tapered Balance Beam (x in -8.4 .. +8.4, pivot at y = 10.40)
+    scaleBeamGroup = new THREE.Group();
+    scaleBeamGroup.position.set(0, 10.40, 0);
+
+    var centerHousing = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.58, 0.72, 32), darkTitaniumMat);
+    centerHousing.rotation.x = Math.PI / 2;
+    var centerBezel = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.065, 14, 48), satinBrassMat);
+    centerBezel.position.z = 0.36;
+    var centerBackBezel = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.065, 14, 48), satinBrassMat);
+    centerBackBezel.position.z = -0.36;
+    scaleBeamGroup.add(centerHousing, centerBezel, centerBackBezel);
+
+    var beamHalf = 8.4;
+    var upAxis = new THREE.Vector3(0, 1, 0);
+    for (var sideIdx = -1; sideIdx <= 1; sideIdx += 2) {
+      var isRight = sideIdx > 0;
+      var lowerChord = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.24, 0.48), darkTitaniumMat);
+      lowerChord.position.set(sideIdx * 4.2, -0.16, 0);
+      var glowStrip = new THREE.Mesh(new THREE.BoxGeometry(7.9, 0.055, 0.52), isRight ? goldGlowMat : iceGlowMat);
+      glowStrip.position.set(sideIdx * 4.2, -0.16, 0);
+
+      var spineCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0.78, 0),
+        new THREE.Vector3(sideIdx * 4.2, 0.52, 0),
+        new THREE.Vector3(sideIdx * beamHalf, 0.16, 0)
+      ]);
+      var upperSpine = new THREE.Mesh(new THREE.TubeGeometry(spineCurve, 28, 0.11, 12, false), satinBrassMat);
+      scaleBeamGroup.add(lowerChord, glowStrip, upperSpine);
+
+      // Diagonal truss lattice struts connecting upper spine & lower chord
+      var trussPts = [
+        [new THREE.Vector3(sideIdx * 1.4, -0.12, 0), new THREE.Vector3(sideIdx * 2.2, 0.68, 0)],
+        [new THREE.Vector3(sideIdx * 2.2, 0.68, 0),  new THREE.Vector3(sideIdx * 3.4, -0.12, 0)],
+        [new THREE.Vector3(sideIdx * 3.4, -0.12, 0), new THREE.Vector3(sideIdx * 4.7, 0.48, 0)],
+        [new THREE.Vector3(sideIdx * 4.7, 0.48, 0),  new THREE.Vector3(sideIdx * 6.0, -0.12, 0)],
+        [new THREE.Vector3(sideIdx * 6.0, -0.12, 0), new THREE.Vector3(sideIdx * 7.2, 0.28, 0)]
+      ];
+      for (var ti = 0; ti < trussPts.length; ti++) {
+        var pa = trussPts[ti][0], pb = trussPts[ti][1];
+        var tLen = pa.distanceTo(pb);
+        var strut = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, tLen, 8), polishedSteelMat);
+        strut.position.lerpVectors(pa, pb, 0.5);
+        strut.quaternion.setFromUnitVectors(upAxis, pb.clone().sub(pa).normalize());
+        scaleBeamGroup.add(strut);
+      }
+
+      // Precision knife-edge end clevis & swivel hub
+      var hubGroup = new THREE.Group();
+      hubGroup.position.set(sideIdx * beamHalf, 0, 0);
+      var cheekF = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.48, 0.10), satinBrassMat);
+      cheekF.position.z = 0.24;
+      var cheekB = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.48, 0.10), satinBrassMat);
+      cheekB.position.z = -0.24;
+      var swivelPin = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.62, 16), polishedSteelMat);
+      swivelPin.rotation.x = Math.PI / 2;
+      var endGem = new THREE.Mesh(new THREE.SphereGeometry(0.20, 16, 16), isRight ? goldGlowMat : iceGlowMat);
+      endGem.position.x = sideIdx * 0.34;
+      hubGroup.add(cheekF, cheekB, swivelPin, endGem);
+      scaleBeamGroup.add(hubGroup);
+    }
+    massScaleGroup.add(scaleBeamGroup);
+
+    // 5. Open-Front Curved Caliper Suspension Cradles + Engraved Lathe Platters
+    function createScalePan(xOff, glowRgba, rimMat, accentHex, ringRgba, badgeTop, badgeBot) {
+      var pan = new THREE.Group();
+      pan.position.set(xOff, 0, 0);
+      var dropH = 6.40;
+      var plateR = 4.20;
+
+      // Top articulated gimbal shackle
+      var shackle = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.055, 12, 24), satinBrassMat);
+      shackle.position.y = -0.18;
+      var yokeCap = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.36, 0.28, 20), darkTitaniumMat);
+      yokeCap.position.y = -0.40;
+      pan.add(shackle, yokeCap);
+
+      // Twin wide-bowed open-front curved brass caliper arms (ZERO front bars!)
+      for (var armS = -1; armS <= 1; armS += 2) {
+        var armCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0, -0.40, 0),
+          new THREE.Vector3(armS * 2.55, -1.05, 0),
+          new THREE.Vector3(armS * 4.88, -3.55, 0),
+          new THREE.Vector3(armS * 4.30, -dropH + 0.06, 0)
+        ]);
+        var armMesh = new THREE.Mesh(new THREE.TubeGeometry(armCurve, 32, 0.075, 12, false), satinBrassMat);
+        var lug = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 12), satinBrassMat);
+        lug.position.set(armS * 4.30, -dropH + 0.06, 0);
+        pan.add(armMesh, lug);
+      }
+
+      // Rear stabilizing curved steel spine (-Z side only)
+      var backCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, -0.40, 0),
+        new THREE.Vector3(0, -1.15, -2.55),
+        new THREE.Vector3(0, -3.55, -4.60),
+        new THREE.Vector3(0, -dropH + 0.06, -4.26)
+      ]);
+      var backArm = new THREE.Mesh(new THREE.TubeGeometry(backCurve, 28, 0.055, 10, false), polishedSteelMat);
+      var backLug = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), satinBrassMat);
+      backLug.position.set(0, -dropH + 0.06, -4.26);
+      pan.add(backArm, backLug);
+
+      // Multi-layered Lathe gravimetric platter + brass plumb-bob finial underneath
+      var trayPts = [
+        new THREE.Vector2(4.06,  0.00),
+        new THREE.Vector2(4.18,  0.00),
+        new THREE.Vector2(4.30,  0.10),
+        new THREE.Vector2(4.36, -0.08),
+        new THREE.Vector2(4.10, -0.28),
+        new THREE.Vector2(3.10, -0.46),
+        new THREE.Vector2(1.55, -0.60),
+        new THREE.Vector2(0.55, -0.72),
+        new THREE.Vector2(0.00, -0.72)
+      ];
+      var trayMesh = new THREE.Mesh(new THREE.LatheGeometry(trayPts, 64), darkTitaniumMat);
+      trayMesh.position.y = -dropH;
+
+      var panTopTex = makePanTopTexture(accentHex, ringRgba);
+      var panTopMat = regDynMat(new THREE.MeshBasicMaterial({
+        map: panTopTex, transparent: true, opacity: 0.96
+      }), 0.96);
+      var panTopDisc = new THREE.Mesh(new THREE.CircleGeometry(plateR - 0.12, 64), panTopMat);
+      panTopDisc.rotation.x = -Math.PI / 2;
+      panTopDisc.position.y = -dropH + 0.015;
+
+      var rim = new THREE.Mesh(new THREE.TorusGeometry(plateR + 0.10, 0.062, 14, 72), rimMat);
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = -dropH + 0.08;
+
+      var plumb = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.62, 16), satinBrassMat);
+      plumb.rotation.x = Math.PI;
+      plumb.position.y = -dropH - 1.00;
+      var plumbBead = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), rimMat);
+      plumbBead.position.y = -dropH - 1.32;
+
+      var underGlow = new THREE.Sprite(regDynMat(new THREE.SpriteMaterial({
+        map: makeGlowTexture(glowRgba, 'rgba(0,0,0,0)'),
+        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.34
+      }), 0.34));
+      underGlow.position.y = -dropH - 0.35;
+      underGlow.scale.set(10.2, 4.4, 1);
+
+      var waveMat = new THREE.MeshBasicMaterial({
+        color: accentHex, transparent: true, opacity: 0, side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      });
+      var wave = new THREE.Mesh(new THREE.RingGeometry(plateR * 0.94, plateR * 1.08, 64), waveMat);
+      wave.rotation.x = -Math.PI / 2;
+      wave.position.y = -dropH + 0.04;
+
+      var badgeTex = makeScaleBadgeTex(badgeTop, badgeBot, accentHex);
+      var badgeMat = regDynMat(new THREE.MeshBasicMaterial({ map: badgeTex, transparent: true, depthWrite: false }), 1.0);
+      var badge = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 1.72), badgeMat);
+      badge.position.set(0, -dropH - 2.15, 0.35);
+
+      pan.add(trayMesh, panTopDisc, rim, plumb, plumbBead, underGlow, wave, badge);
+      scaleBeamGroup.add(pan);
+      return { pan: pan, dropH: dropH, plateR: plateR, wave: wave, waveMat: waveMat };
+    }
+
+    var leftInfo = createScalePan(
+      -beamHalf, 'rgba(108, 212, 255, 0.55)', iceGlowMat,
+      '#6CD4FF', 'rgba(108, 212, 255, 0.70)',
+      '7 ОСТАЛЬНЫХ ПЛАНЕТ', '129 МАСС ЗЕМЛИ · 29%'
+    );
+    scaleLeftPan = leftInfo.pan;
+    scaleLeftWave = leftInfo.wave;
+
+    var rightInfo = createScalePan(
+      beamHalf, 'rgba(255, 180, 92, 0.65)', goldGlowMat,
+      '#FFB45C', 'rgba(255, 180, 92, 0.78)',
+      'ЮПИТЕР', '318 МАСС ЗЕМЛИ · 71%'
+    );
+    scaleRightPan = rightInfo.pan;
+    scaleRightWave = rightInfo.wave;
+
+    // 6. 1:1 REAL Equatorial Radius Proportions relative to Hero Jupiter (SCALE_JUP_R = 2.35 -> 71,492 km)
+    var leftSpecs = [
+      { key: 'saturn',  r: 1.981, flatY: 0.902, pos: [ 0.00, 0, -1.05], dropT: 0.65, weight: 0.680, ring: 'saturn', atmo: [0.96, 0.82, 0.58], bump: 0.14 },
+      { key: 'uranus',  r: 0.840, flatY: 0.977, pos: [-2.35, 0,  1.50], dropT: 0.95, weight: 0.110, ring: 'uranus', atmo: [0.44, 0.90, 1.00], bump: 0.20 },
+      { key: 'neptune', r: 0.814, flatY: 0.983, pos: [ 2.35, 0,  1.50], dropT: 1.23, weight: 0.130, ring: null,     atmo: [0.24, 0.72, 1.00], bump: 0.34 },
+      { key: 'earth',   r: 0.210, flatY: 1.000, pos: [-1.05, 0,  2.75], dropT: 1.50, weight: 0.035, ring: null,     atmo: [0.22, 0.68, 1.00], bump: 0.55, isEarth: true, tinyHex: 0x59B8FF },
+      { key: 'venus',   r: 0.199, flatY: 1.000, pos: [-0.22, 0,  3.02], dropT: 1.74, weight: 0.030, ring: null,     atmo: [1.00, 0.76, 0.34], bump: 0.50, tinyHex: 0xF6B969 },
+      { key: 'mars',    r: 0.112, flatY: 1.000, pos: [ 0.52, 0,  3.02], dropT: 1.98, weight: 0.008, ring: null,     atmo: [0.94, 0.56, 0.36], bump: 0.95, tinyHex: 0xF08358 },
+      { key: 'mercury', r: 0.080, flatY: 1.000, pos: [ 1.12, 0,  2.78], dropT: 2.22, weight: 0.007, ring: null,     atmo: [0.62, 0.76, 0.88], bump: 1.10, tinyHex: 0x9EC5E6 }
+    ];
+    leftSpecs.forEach(function (ls) {
+      var g = new THREE.Group();
+      var baseY = -leftInfo.dropH + ls.r * ls.flatY + 0.02;
+      g.position.set(ls.pos[0], baseY, ls.pos[2]);
+      var pMat = createIntroBacklitMaterial(introTexMap[ls.key] || texCache.jupiter, ls.atmo, ls.bump, [24, 16, 22], ls.isEarth, false);
+      pMat.uniforms.uParadeRim.value = 1.0;
+      var pm = new THREE.Mesh(new THREE.SphereGeometry(ls.r, 36, 26), pMat);
+      pm.scale.set(1, ls.flatY, 1);
+      g.add(pm);
+
+      var rMat = null;
+      if (ls.ring === 'saturn') {
+        rMat = createIntroRingMaterial(1.24, 2.22, 1.0);
+        rMat.uniforms.uMap.value = introSaturnRingTex;
+        rMat.uniforms.uPlanetRadius.value = ls.r;
+        var sr = new THREE.Mesh(new THREE.RingGeometry(1.24, 2.22, 84, 1), rMat);
+        sr.scale.setScalar(ls.r);
+        sr.rotation.set(1.22, 0.0, -0.06);
+        g.add(sr);
+      } else if (ls.ring === 'uranus') {
+        rMat = createIntroRingMaterial(1.48, 1.78, 0.0);
+        rMat.uniforms.uMap.value = introUranusRingTex;
+        rMat.uniforms.uPlanetRadius.value = ls.r;
+        var ur = new THREE.Mesh(new THREE.RingGeometry(1.48, 1.78, 64, 1), rMat);
+        ur.scale.setScalar(ls.r);
+        ur.rotation.set(0.28, 0.12, 1.42);
+        g.add(ur);
+      }
+
+      var tinyMat = null;
+      if (ls.tinyHex) {
+        var rInHalo = Math.max(ls.r * 1.38, 0.19);
+        var rOutHalo = Math.max(ls.r * 2.05, 0.30);
+        tinyMat = new THREE.MeshBasicMaterial({
+          color: ls.tinyHex, transparent: true, opacity: 0, side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending, depthWrite: false
+        });
+        var tRing = new THREE.Mesh(new THREE.RingGeometry(rInHalo, rOutHalo, 32), tinyMat);
+        tRing.rotation.x = -Math.PI / 2;
+        tRing.position.set(ls.pos[0], -leftInfo.dropH + 0.025, ls.pos[2]);
+        scaleLeftPan.add(tRing);
+      }
+
+      scaleLeftPan.add(g);
+      scalePlanets.push({
+        group: g, mesh: pm, mat: pMat, ringMat: rMat, tinyMat: tinyMat,
+        baseY: baseY, r: ls.r, dropT: ls.dropT, weight: ls.weight
+      });
+    });
+
+    // Live world-space landing anchor on the right pan for the ONE hero jupiterGroup!
+    scaleRightJupAnchor = new THREE.Object3D();
+    scaleRightJupAnchor.position.set(0, -rightInfo.dropH + SCALE_JUP_R * 0.935 + 0.03, 0);
+    scaleRightPan.add(scaleRightJupAnchor);
+
+    // Floating Verdict Banner above the scales
+    scaleVerdictMat = new THREE.MeshBasicMaterial({ map: makeScaleVerdictTex(), transparent: true, opacity: 0, depthWrite: false });
+    scaleVerdictMesh = new THREE.Mesh(new THREE.PlaneGeometry(13.4, 2.75), scaleVerdictMat);
+    scaleVerdictMesh.position.set(0, 15.2, 0.25);
+    massScaleGroup.add(scaleVerdictMesh);
+
+    scene.add(massScaleGroup);
+  }
+
+  function stopMassScaleMovie() {
+    if (scaleTween) {
+      scaleTween.kill();
+      scaleTween = null;
+    }
+  }
+
+  function startMassScaleMovie(instant, isReplay) {
+    stopMassScaleMovie();
+    if (instant || typeof gsap === 'undefined') {
+      scaleFromPan = false;
+      scaleMovie.t = SCALE_DURATION;
+      return;
+    }
+    scaleFromPan = Boolean(isReplay);
+    scaleMovie.t = 0.0;
+    scaleTween = gsap.to(scaleMovie, {
+      t: SCALE_DURATION,
+      duration: SCALE_DURATION,
+      ease: 'none',
+      onComplete: function () {
+        scaleFromPan = false;
+        scaleMovie.t = SCALE_DURATION;
+        scaleTween = null;
+      }
+    });
+  }
+
+  function cacheIntroDom() {
+    if (!introOverlayEl || !introCardEl) {
       introOverlayEl = document.getElementById('intro-overlay');
       introTitleEl = document.getElementById('intro-planet-title');
       introHintEl = document.getElementById('intro-start-hint');
       introFlashEl = document.getElementById('intro-flash');
+      introCardEl = document.getElementById('intro-planet-card');
+      introCardIdxEl = document.getElementById('intro-card-idx');
+      introCardTagEl = document.getElementById('intro-card-tag');
+      introCardNameEl = document.getElementById('intro-card-name');
+      introCardGhostEl = document.getElementById('intro-card-ghost');
+      introCardTypedEl = document.getElementById('intro-card-typed');
+      introCardCursorEl = document.getElementById('intro-card-cursor');
     }
+  }
+
+  function applyIntroAtTime(tSec, dt) {
+    cacheIntroDom();
     if (galileanGroup) galileanGroup.visible = false;
     if (swarmGroup) swarmGroup.visible = false;
     if (missionsGroup) missionsGroup.visible = false;
@@ -2964,12 +4262,24 @@
     if (earthGroup) earthGroup.visible = false;
     if (dustRing) dustRing.visible = false;
     if (shieldMovieGroup) shieldMovieGroup.visible = false;
+    if (massScaleGroup) massScaleGroup.visible = false;
     if (milkyWaySky) milkyWaySky.visible = true;
+    for (var msClr = 0; msClr < 4; msClr++) {
+      moonShadowUniform[msClr].w = 0;
+    }
 
-    if (tSec < 5.20) {
-      // Act 1 (0..5.20s): Serene level Solar System flythrough (no camera roll, spaced planets, zero Mercury crossing!)
+    if (tSec < INTRO_ACT1_END) {
+      // Act 1 (0..5.60s): Serene level Solar System flythrough (no camera roll, spaced planets, zero Mercury crossing!)
       solarIntroGroup.visible = true;
-      if (introStarfield) introStarfield.visible = true;
+      if (introStarfield) {
+        introStarfield.visible = true;
+        if (introStarfield.material && introStarfield.material.uniforms && introStarfield.material.uniforms.uOpacity) {
+          introStarfield.material.uniforms.uOpacity.value = 1.0;
+        }
+        introStarfield.rotation.set(0, 0, 0);
+      }
+      if (introCardEl) introCardEl.style.opacity = '0';
+      if (milkyWaySky) milkyWaySky.rotation.set(0, 0, 0);
       if (starPoints) starPoints.visible = false;
       if (heroStars) heroStars.visible = false;
       introFlyGroup.visible = true;
@@ -2987,7 +4297,7 @@
       if (introAsteroidGroup) introAsteroidGroup.rotation.y = tSec * 0.022;
       if (introSpeedDust) introSpeedDust.rotation.z = tSec * 0.03;
 
-      var flyF = Math.min(1, tSec / 5.10);
+      var flyF = Math.min(1, tSec / (INTRO_ACT1_END - 0.10));
       var zProg = Math.pow(flyF, 1.14);
       var camZ = 345.0 - zProg * 660.0; // Stops at -315, cleanly ahead of Mercury (-288 passed on right) and Sun (-390)
       var helixEnv = Math.sin(flyF * Math.PI) * (1.0 - flyF * 0.76);
@@ -3005,17 +4315,22 @@
       }
 
       if (introFlashEl) {
-        var fIn = tSec > 4.90 ? smootherstep(4.90, 5.20, tSec) * 0.85 : 0;
+        var fIn = tSec > (INTRO_ACT1_END - 0.35) ? smootherstep(INTRO_ACT1_END - 0.35, INTRO_ACT1_END, tSec) * 0.85 : 0;
         introFlashEl.style.opacity = fIn.toFixed(3);
       }
       if (introTitleEl) {
         introTitleEl.style.opacity = '0';
-        introTitleEl.classList.remove('is-showcase');
+        introTitleEl.classList.remove('is-showcase', 'is-parade');
       }
-    } else if (tSec < 13.60) {
-      // Act 2 (5.20..13.60s): 7 Planets x 1.20s Unique Dramatic Close-Ups (no warp lines!)
+    } else if (tSec < INTRO_ACT2_END) {
+      // Act 2 (5.60..28.70s): 7 Planets x 3.30s Dual-Planet Continuous 3D Shadow-Eclipse Sweep + Solar Smash Telemetry Card
       solarIntroGroup.visible = true;
-      if (introStarfield) introStarfield.visible = true;
+      if (introStarfield) {
+        introStarfield.visible = true;
+        if (introStarfield.material && introStarfield.material.uniforms && introStarfield.material.uniforms.uOpacity) {
+          introStarfield.material.uniforms.uOpacity.value = 1.0;
+        }
+      }
       if (starPoints) starPoints.visible = false;
       if (heroStars) heroStars.visible = false;
       introFlyGroup.visible = false;
@@ -3026,131 +4341,288 @@
       if (sunGroup) sunGroup.visible = false;
 
       if (introFlashEl) {
-        var fOut = tSec < 5.48 ? (1.0 - smootherstep(5.20, 5.48, tSec)) * 0.85 : (tSec > 13.38 ? smootherstep(13.38, 13.60, tSec) * 0.45 : 0);
+        var fOut = tSec < (INTRO_ACT1_END + 0.38) ? (1.0 - smootherstep(INTRO_ACT1_END, INTRO_ACT1_END + 0.38, tSec)) * 0.85 : 0;
         introFlashEl.style.opacity = Math.max(0, fOut).toFixed(3);
       }
 
-      var beatDur = 1.20;
-      var mTime = tSec - 5.20;
-      var pIdx = Math.floor(mTime / beatDur);
-      var localT = (pIdx >= 0 && pIdx < INTRO_MONTAGE_PLANETS.length) ? ((mTime - pIdx * beatDur) / beatDur) : 0;
+      var mTime = tSec - INTRO_ACT1_END;
+      var act2Span = INTRO_ACT2_END - INTRO_ACT1_END;
+      var numP = INTRO_MONTAGE_PLANETS.length;
+      var halfTr = INTRO_TRANS_DUR * 0.5;
+      var mCx = 1.15;
+      var mCy = -0.05;
 
-      if (pIdx >= 0 && pIdx < INTRO_MONTAGE_PLANETS.length) {
-        var spec = INTRO_MONTAGE_PLANETS[pIdx];
-        var camEase = smootherstep(0.0, 1.0, localT);
-        var cx = spec.cam0[0] + (spec.cam1[0] - spec.cam0[0]) * camEase;
-        var cy = spec.cam0[1] + (spec.cam1[1] - spec.cam0[1]) * camEase;
-        var cz = spec.cam0[2] + (spec.cam1[2] - spec.cam0[2]) * camEase;
-        var lx = spec.look0[0] + (spec.look1[0] - spec.look0[0]) * camEase;
-        var ly = spec.look0[1] + (spec.look1[1] - spec.look0[1]) * camEase;
-        var lz = spec.look0[2] + (spec.look1[2] - spec.look0[2]) * camEase;
-
-        camera.up.set(0, 1, 0);
-        camera.position.set(cx, cy, cz);
-        camera.lookAt(lx, ly, lz);
-        if (Math.abs(camera.fov - 38) > 0.05) {
-          camera.fov = 38;
-          camera.updateProjectionMatrix();
-        }
-
-        var sDirVec = new THREE.Vector3(
-          spec.sun0[0] + (spec.sun1[0] - spec.sun0[0]) * localT,
-          spec.sun0[1] + (spec.sun1[1] - spec.sun0[1]) * localT,
-          spec.sun0[2] + (spec.sun1[2] - spec.sun0[2]) * localT
-        ).normalize();
-        var gateR = smootherstep(0.03, 0.16, localT) * (1.0 - smootherstep(0.84, 0.97, localT));
-
-        introMontageMesh.visible = true;
-        introMontageMesh.position.set(spec.pos[0], spec.pos[1], spec.pos[2]);
-        introMontageMesh.scale.setScalar(spec.radius);
-
-        introMontageAtmo.visible = spec.key !== 'mercury';
-        introMontageAtmo.position.set(spec.pos[0], spec.pos[1], spec.pos[2]);
-        introMontageAtmo.scale.setScalar(spec.radius);
-        introMontageAtmoMat.uniforms.uColor.value.setRGB(spec.atmo[0], spec.atmo[1], spec.atmo[2]);
-        introMontageAtmoMat.uniforms.uIntensity.value = spec.atmoGain * 0.62 * gateR;
-        introMontageAtmoMat.uniforms.uSunDir.value.copy(sDirVec);
-
-        introMontageMat.uniforms.uMap.value = introTexMap[spec.key];
-        introMontageMat.uniforms.uSunDir.value.copy(sDirVec);
-        introMontageMat.uniforms.uSpin.value = spec.spinBase + localT * spec.spinRate;
-        introMontageMat.uniforms.uBump.value = spec.bump;
-        introMontageMat.uniforms.uIsEarth.value = spec.isEarth;
-        introMontageMat.uniforms.uGate.value = gateR;
-        introMontageMat.uniforms.uAtmoGain.value = spec.atmoGain;
-        introMontageMat.uniforms.uSpecGain.value = spec.specGain;
-        introMontageMat.uniforms.uAmb.value = spec.amb;
-        introMontageMat.uniforms.uTermWarmth.value = spec.termWarmth !== undefined ? spec.termWarmth : 0.0;
-        introMontageMat.uniforms.uDetailMix.value = spec.detailMix !== undefined ? spec.detailMix : 0.0;
-        introMontageMat.uniforms.uAtmo.value.set(spec.atmo[0], spec.atmo[1], spec.atmo[2]);
-        introMontageMat.uniforms.uPlanetCenter.value.set(spec.pos[0], spec.pos[1], spec.pos[2]);
-        introMontageMat.uniforms.uPlanetRadius.value = spec.radius;
-        introMontageMat.uniforms.uHasRingShadow.value = (spec.ring === 'saturn') ? 1.0 : 0.0;
-
-        if (spec.ring === 'saturn') {
-          introMontageRing.visible = true;
-          introMontageUranusRing.visible = false;
-          introMontageNeptuneRing.visible = false;
-          introMontageRing.position.set(spec.pos[0], spec.pos[1], spec.pos[2]);
-          introMontageRing.scale.setScalar(spec.radius);
-          introMontageRing.rotation.set(-1.26, 0.12, -0.20);
-          var ringN = new THREE.Vector3(0, 0, 1).applyEuler(introMontageRing.rotation).normalize();
-          introMontageMat.uniforms.uRingNormal.value.copy(ringN);
-
-          introMontageRingMat.uniforms.uMap.value = introSaturnRingTex;
-          introMontageRingMat.uniforms.uPlanetCenter.value.set(spec.pos[0], spec.pos[1], spec.pos[2]);
-          introMontageRingMat.uniforms.uPlanetRadius.value = spec.radius;
-          introMontageRingMat.uniforms.uSunDir.value.copy(sDirVec);
-          introMontageRingMat.uniforms.uGate.value = gateR;
-        } else if (spec.ring === 'uranus') {
-          introMontageRing.visible = false;
-          introMontageUranusRing.visible = true;
-          introMontageNeptuneRing.visible = false;
-          introMontageUranusRing.position.set(spec.pos[0], spec.pos[1], spec.pos[2]);
-          introMontageUranusRing.scale.setScalar(spec.radius);
-          introMontageUranusRing.rotation.set(0.35, 0.25, 1.38);
-
-          introMontageUranusRingMat.uniforms.uMap.value = introUranusRingTex;
-          introMontageUranusRingMat.uniforms.uPlanetCenter.value.set(spec.pos[0], spec.pos[1], spec.pos[2]);
-          introMontageUranusRingMat.uniforms.uPlanetRadius.value = spec.radius;
-          introMontageUranusRingMat.uniforms.uSunDir.value.copy(sDirVec);
-          introMontageUranusRingMat.uniforms.uGate.value = gateR;
-        } else if (spec.ring === 'neptune') {
-          introMontageRing.visible = false;
-          introMontageUranusRing.visible = false;
-          introMontageNeptuneRing.visible = true;
-          introMontageNeptuneRing.position.set(spec.pos[0], spec.pos[1], spec.pos[2]);
-          introMontageNeptuneRing.scale.setScalar(spec.radius);
-          introMontageNeptuneRing.rotation.set(-1.26, 0.34, 0.22);
-          introMontageNeptuneRingMat.opacity = 0.28 * gateR;
-        } else {
-          introMontageRing.visible = false;
-          introMontageUranusRing.visible = false;
-          introMontageNeptuneRing.visible = false;
-        }
-
-        if (introTitleEl) {
-          introTitleEl.classList.remove('is-parade');
-          introTitleEl.classList.add('is-showcase');
-          if (introTitleEl.textContent !== spec.label) introTitleEl.textContent = spec.label;
-          var tOp = smootherstep(0.14, 0.30, localT) * (1.0 - smootherstep(0.72, 0.88, localT));
-          introTitleEl.style.opacity = tOp.toFixed(3);
-          introTitleEl.style.transform = 'translateY(' + ((1.0 - localT) * 8.0 - 4.0).toFixed(1) + 'px)';
-        }
-      } else {
-        introMontageMesh.visible = false;
-        introMontageAtmo.visible = false;
-        introMontageRing.visible = false;
-        introMontageUranusRing.visible = false;
-        introMontageNeptuneRing.visible = false;
-        if (introTitleEl) introTitleEl.style.opacity = '0';
+      // Continuous starfield & Milky Way drift across all 7 planets (zero jump at match-cut seams!)
+      if (introStarfield) {
+        introStarfield.rotation.y = mTime * 0.045;
+        introStarfield.rotation.x = Math.sin(mTime * 0.18) * 0.035;
       }
-    } else if (tSec < 19.65) {
-      // Act 3 (13.60..18.20s) Right-Side Sequential Planet Parade + Phase 4A (18.20..19.65s) Zero-Flash Seamless Dive onto Parade Jupiter!
+      if (milkyWaySky) {
+        milkyWaySky.rotation.y = mTime * 0.045;
+      }
+
+      // Single continuous, steady 23-second push-in (ZERO zoom pulsing per planet!)
+      var act2Progress = Math.max(0, Math.min(1, mTime / act2Span));
+      var camDist = 15.8 - act2Progress * 0.8;
+
+      camera.up.set(0, 1, 0);
+      camera.position.set(0.0, 0.0, camDist);
+      camera.lookAt(0.0, mCy, 0.0);
+      if (Math.abs(camera.fov - 38) > 0.05) {
+        camera.fov = 38;
+        camera.updateProjectionMatrix();
+      }
+
+      // Determine dual-planet shadow sweep state from mTime
+      var idxA = Math.min(numP - 1, Math.max(0, Math.floor(mTime / INTRO_BEAT_DUR)));
+      var idxB = idxA;
+      var shadowActive = 0.0;
+      var shadowLead = -2.0;
+      var shadowTrail = -5.0;
+      var sphereAlpha = 1.0;
+
+      var matchedTrans = false;
+      for (var bi = 0; bi < numP - 1; bi++) {
+        var bnd = (bi + 1) * INTRO_BEAT_DUR;
+        if (mTime >= bnd - halfTr && mTime < bnd + halfTr) {
+          var tr = (mTime - (bnd - halfTr)) / INTRO_TRANS_DUR;
+          shadowActive = 1.0;
+          if (tr < 0.44) {
+            var pA = tr / 0.44;
+            var eA = pA * 0.45 + smootherstep(0.0, 1.0, pA) * 0.55;
+            shadowLead = -1.35 + eA * 2.85;
+            shadowTrail = -5.0;
+          } else if (tr <= 0.56) {
+            shadowLead = 5.0;
+            shadowTrail = -5.0;
+          } else {
+            var pB = (tr - 0.56) / 0.44;
+            var eB = pB * 0.45 + smootherstep(0.0, 1.0, pB) * 0.55;
+            shadowLead = 5.0;
+            shadowTrail = -0.95 + eB * 2.45;
+          }
+          idxA = bi;
+          idxB = bi + 1;
+          matchedTrans = true;
+          break;
+        }
+      }
+
+      if (!matchedTrans && mTime > (act2Span - 0.95)) {
+        var exTr = Math.max(0, Math.min(1, (mTime - (act2Span - 0.95)) / 0.76));
+        shadowActive = 2.0;
+        shadowLead = -1.35 + smootherstep(0.0, 1.0, exTr) * 2.95;
+        shadowTrail = -5.0;
+        idxA = numP - 1;
+        idxB = numP - 1;
+        sphereAlpha = 1.0 - smootherstep(act2Span - 0.18, act2Span - 0.02, mTime);
+      }
+
+      var specA = INTRO_MONTAGE_PLANETS[idxA];
+      var specB = INTRO_MONTAGE_PLANETS[idxB];
+
+      function computeMontageLightAndSpin(idx, spec) {
+        var pTime = mTime - idx * INTRO_BEAT_DUR;
+        var pNorm = pTime / INTRO_BEAT_DUR;
+        var clNorm = Math.max(-0.3, Math.min(1.3, pNorm));
+        var driftX = Math.sin(clNorm * Math.PI) * 0.06;
+        var sVec = new THREE.Vector3(
+          spec.sunDir[0] + driftX,
+          spec.sunDir[1],
+          spec.sunDir[2] - driftX * 0.4
+        ).normalize();
+        return {
+          pTime: pTime,
+          pNorm: pNorm,
+          spin: spec.spinBase + pNorm * spec.spinRate,
+          sunDir: sVec
+        };
+      }
+
+      var stA = computeMontageLightAndSpin(idxA, specA);
+      var stB = (idxB !== idxA) ? computeMontageLightAndSpin(idxB, specB) : stA;
+
+      introMontageMesh.visible = true;
+      introMontageMesh.position.set(mCx, mCy, 0.0);
+      introMontageMesh.scale.setScalar(specA.radius);
+
+      introMontageAtmo.visible = true;
+      introMontageAtmo.position.set(mCx, mCy, 0.0);
+      introMontageAtmo.scale.setScalar(specA.radius);
+      introMontageAtmoMat.uniforms.uColor.value.setRGB(specA.atmo[0], specA.atmo[1], specA.atmo[2]);
+      introMontageAtmoMat.uniforms.uColorB.value.setRGB(specB.atmo[0], specB.atmo[1], specB.atmo[2]);
+      introMontageAtmoMat.uniforms.uIntensity.value = specA.key === 'mercury' ? 0.0 : specA.atmoGain * 0.62;
+      introMontageAtmoMat.uniforms.uIntensityB.value = specB.key === 'mercury' ? 0.0 : specB.atmoGain * 0.62;
+      introMontageAtmoMat.uniforms.uSunDir.value.copy(stA.sunDir);
+      introMontageAtmoMat.uniforms.uSunDirB.value.copy(stB.sunDir);
+      introMontageAtmoMat.uniforms.uPlanetCenter.value.set(mCx, mCy, 0.0);
+      introMontageAtmoMat.uniforms.uPlanetRadius.value = specA.radius;
+      introMontageAtmoMat.uniforms.uShadowActive.value = shadowActive;
+      introMontageAtmoMat.uniforms.uShadowLead.value = shadowLead;
+      introMontageAtmoMat.uniforms.uShadowTrail.value = shadowTrail;
+
+      var uM = introMontageMat.uniforms;
+      uM.uMapA.value = introTexMap[specA.key];
+      uM.uMapB.value = introTexMap[specB.key];
+      uM.uSunDirA.value.copy(stA.sunDir);
+      uM.uSunDirB.value.copy(stB.sunDir);
+      uM.uSpinA.value = stA.spin;
+      uM.uSpinB.value = stB.spin;
+      uM.uBumpA.value = specA.bump;
+      uM.uBumpB.value = specB.bump;
+      uM.uIsEarthA.value = specA.isEarth;
+      uM.uIsEarthB.value = specB.isEarth;
+      uM.uAtmoGainA.value = specA.atmoGain;
+      uM.uAtmoGainB.value = specB.atmoGain;
+      uM.uSpecGainA.value = specA.specGain;
+      uM.uSpecGainB.value = specB.specGain;
+      uM.uAmbA.value = specA.amb;
+      uM.uAmbB.value = specB.amb;
+      uM.uTermWarmthA.value = specA.termWarmth !== undefined ? specA.termWarmth : 0.0;
+      uM.uTermWarmthB.value = specB.termWarmth !== undefined ? specB.termWarmth : 0.0;
+      uM.uDetailMixA.value = specA.detailMix !== undefined ? specA.detailMix : 0.0;
+      uM.uDetailMixB.value = specB.detailMix !== undefined ? specB.detailMix : 0.0;
+      uM.uAtmoA.value.set(specA.atmo[0], specA.atmo[1], specA.atmo[2]);
+      uM.uAtmoB.value.set(specB.atmo[0], specB.atmo[1], specB.atmo[2]);
+      uM.uHasRingShadowA.value = (specA.ring === 'saturn') ? 1.0 : 0.0;
+      uM.uHasRingShadowB.value = (specB.ring === 'saturn') ? 1.0 : 0.0;
+      uM.uPlanetCenter.value.set(mCx, mCy, 0.0);
+      uM.uPlanetRadius.value = specA.radius;
+      uM.uSphereAlpha.value = sphereAlpha;
+      uM.uShadowActive.value = shadowActive;
+      uM.uShadowLead.value = shadowLead;
+      uM.uShadowTrail.value = shadowTrail;
+
+      // Configure Rings (supports simultaneous exiting A ring + entering B ring during Saturn -> Uranus -> Neptune!)
+      introMontageRing.visible = false;
+      introMontageUranusRing.visible = false;
+      introMontageNeptuneRing.visible = false;
+
+      function applyRingSpec(ringKey, ringMesh, ringMat, tex, baseRotX, rotY, rotZ, spec, st, shMode) {
+        var rInRaw = Math.max(0, Math.min(1, (st.pTime - 0.12) / 1.06));
+        var rInEase = 1.0 - Math.pow(1.0 - rInRaw, 2.8);
+        var exStart = (spec.key === 'neptune') ? 2.35 : 2.52;
+        var exEnd = (spec.key === 'neptune') ? 2.98 : 3.14;
+        var rOutRaw = 1.0 - smootherstep(exStart, exEnd, st.pTime);
+        var ringReveal = rInEase * rOutRaw;
+        if (ringReveal < 0.002) {
+          ringMesh.visible = false;
+          return;
+        }
+
+        var tiltDrift = Math.sin(Math.max(0, Math.min(1, st.pNorm)) * Math.PI) * 0.04;
+        var unfurlScale = 0.78 + 0.22 * rInEase;
+        var openTilt = (1.0 - rInEase) * 0.16;
+
+        ringMesh.visible = true;
+        ringMesh.position.set(mCx, mCy, 0.0);
+        ringMesh.scale.setScalar(spec.radius * unfurlScale);
+        ringMesh.rotation.set(baseRotX + tiltDrift + openTilt, rotY, rotZ);
+
+        ringMat.uniforms.uMap.value = tex;
+        ringMat.uniforms.uPlanetCenter.value.set(mCx, mCy, 0.0);
+        ringMat.uniforms.uPlanetRadius.value = spec.radius;
+        ringMat.uniforms.uSunDir.value.copy(st.sunDir);
+        ringMat.uniforms.uGate.value = 1.0;
+        ringMat.uniforms.uShadowMode.value = shMode;
+        ringMat.uniforms.uShadowLead.value = shadowLead;
+        ringMat.uniforms.uShadowTrail.value = shadowTrail;
+        ringMat.uniforms.uRingReveal.value = ringReveal;
+        ringMat.uniforms.uRingPhaseOffset.value = (ringKey === 'uranus') ? 0.42 : 0.18;
+
+        if (ringKey === 'saturn') {
+          var ringN = new THREE.Vector3(0, 0, 1).applyEuler(ringMesh.rotation).normalize();
+          if (spec === specA) uM.uRingNormalA.value.copy(ringN);
+          if (spec === specB) uM.uRingNormalB.value.copy(ringN);
+        }
+      }
+
+      if (specA.ring === 'saturn') {
+        applyRingSpec('saturn', introMontageRing, introMontageRingMat, introSaturnRingTex, -1.26, 0.10, -0.18, specA, stA, shadowActive > 0.5 ? 1.0 : 0.0);
+      } else if (shadowActive === 1.0 && specB.ring === 'saturn') {
+        applyRingSpec('saturn', introMontageRing, introMontageRingMat, introSaturnRingTex, -1.26, 0.10, -0.18, specB, stB, 2.0);
+      }
+
+      if (specA.ring === 'uranus') {
+        applyRingSpec('uranus', introMontageUranusRing, introMontageUranusRingMat, introUranusRingTex, 0.35, 0.25, 1.38, specA, stA, shadowActive > 0.5 ? 1.0 : 0.0);
+      } else if (shadowActive === 1.0 && specB.ring === 'uranus') {
+        applyRingSpec('uranus', introMontageUranusRing, introMontageUranusRingMat, introUranusRingTex, 0.35, 0.25, 1.38, specB, stB, 2.0);
+      }
+
+      if (specA.ring === 'neptune') {
+        applyRingSpec('neptune', introMontageNeptuneRing, introMontageNeptuneRingMat, introNeptuneRingTex, -1.26, 0.34, 0.22, specA, stA, shadowActive > 0.5 ? 1.0 : 0.0);
+      } else if (shadowActive === 1.0 && specB.ring === 'neptune') {
+        applyRingSpec('neptune', introMontageNeptuneRing, introMontageNeptuneRingMat, introNeptuneRingTex, -1.26, 0.34, 0.22, specB, stB, 2.0);
+      }
+
+      if (introTitleEl) {
+        introTitleEl.style.opacity = '0';
+        introTitleEl.classList.remove('is-showcase', 'is-parade');
+      }
+      if (introCardEl) {
+        var activeLabelIdx = Math.min(numP - 1, Math.max(0, Math.floor(mTime / INTRO_BEAT_DUR)));
+        var lblSpec = INTRO_MONTAGE_PLANETS[activeLabelIdx];
+        var lblT = Math.max(0, Math.min(1, (mTime - activeLabelIdx * INTRO_BEAT_DUR) / INTRO_BEAT_DUR));
+        var cardIdxStr = '0' + (activeLabelIdx + 1) + ' / 0' + numP;
+        if (introCardIdxEl && introCardIdxEl.textContent !== cardIdxStr) introCardIdxEl.textContent = cardIdxStr;
+        if (introCardTagEl && introCardTagEl.textContent !== lblSpec.tag) introCardTagEl.textContent = lblSpec.tag;
+        if (introCardNameEl && introCardNameEl.textContent !== lblSpec.label) introCardNameEl.textContent = lblSpec.label;
+        if (introCardGhostEl && introCardGhostEl.textContent !== lblSpec.desc) introCardGhostEl.textContent = lblSpec.desc;
+        if (lblSpec.accent) introCardEl.style.setProperty('--planet-accent', lblSpec.accent);
+
+        var tIn = smootherstep(0.06, 0.16, lblT);
+        var tOut = 1.0 - smootherstep(0.80, 0.91, lblT);
+        var cOp = tIn * tOut;
+        var cShiftY = (1.0 - smootherstep(0.06, 0.18, lblT)) * 12.0 - smootherstep(0.79, 0.91, lblT) * 6.0;
+        introCardEl.style.opacity = cOp.toFixed(3);
+        introCardEl.style.transform = 'translateY(' + cShiftY.toFixed(1) + 'px)';
+
+        var typeProg = Math.max(0, Math.min(1, (lblT - 0.12) / 0.42));
+        var fullDesc = lblSpec.desc || '';
+        var charCount = Math.floor(typeProg * fullDesc.length + 0.0001);
+        var shownText = fullDesc.slice(0, charCount);
+        if (introCardTypedEl && introCardTypedEl.textContent !== shownText) {
+          introCardTypedEl.textContent = shownText;
+        }
+        if (introCardCursorEl) {
+          if (typeProg <= 0.01) {
+            introCardCursorEl.style.opacity = '0';
+          } else if (typeProg < 1.0) {
+            introCardCursorEl.style.opacity = '1';
+          } else {
+            introCardCursorEl.style.opacity = (Math.floor(mTime * 4.6) % 2 === 0) ? '0.92' : '0.12';
+          }
+        }
+      }
+    } else if (tSec < INTRO_ACT4A_END) {
+      // Act 3 (28.70..36.10s) Left-Shifted Sequential Planet Parade + Phase 4A (36.10..37.75s) Seamless Dive onto Parade Jupiter!
+      if (introCardEl) introCardEl.style.opacity = '0';
       solarIntroGroup.visible = true;
-      if (introStarfield) introStarfield.visible = true;
-      if (starPoints) starPoints.visible = false;
-      if (heroStars) heroStars.visible = false;
+      var act2Span3 = INTRO_ACT2_END - INTRO_ACT1_END;
+      var diveBlend = tSec >= INTRO_ACT3_END ? smootherstep(INTRO_ACT3_END, INTRO_ACT4A_END, tSec) : 0.0;
+      if (introStarfield) {
+        var sfOp = 1.0 - smootherstep(0.08, 0.92, diveBlend);
+        introStarfield.visible = sfOp > 0.01;
+        if (introStarfield.material && introStarfield.material.uniforms && introStarfield.material.uniforms.uOpacity) {
+          introStarfield.material.uniforms.uOpacity.value = sfOp;
+        }
+        introStarfield.rotation.y = act2Span3 * 0.045 + (tSec - INTRO_ACT2_END) * 0.006;
+        introStarfield.rotation.x = Math.sin(act2Span3 * 0.18) * 0.035 * (1.0 - smootherstep(INTRO_ACT2_END, INTRO_ACT2_END + 1.5, tSec));
+      }
+      if (milkyWaySky) {
+        milkyWaySky.rotation.y = (act2Span3 * 0.045) * (1.0 - diveBlend);
+      }
+      var starCross = tSec >= INTRO_ACT3_END ? smootherstep(0.15, 0.98, diveBlend) : 0.0;
+      if (starPoints) {
+        starPoints.visible = starCross > 0.01;
+        if (starPoints.material.uniforms && starPoints.material.uniforms.uOpacity) starPoints.material.uniforms.uOpacity.value = 0.78 * starCross;
+        starPoints.rotation.y = 0;
+      }
+      if (heroStars) {
+        heroStars.visible = starCross > 0.01;
+        if (heroStars.material.uniforms && heroStars.material.uniforms.uOpacity) heroStars.material.uniforms.uOpacity.value = 0.85 * starCross;
+        heroStars.rotation.y = 0;
+      }
       introFlyGroup.visible = false;
       introMontageGroup.visible = false;
       introParadeGroup.visible = true;
@@ -3158,27 +4630,29 @@
       if (titleMesh) titleMesh.visible = false;
       if (sunGroup) sunGroup.visible = false;
 
-      var otherFade = tSec < 18.25 ? 1.0 : Math.max(0.0, 1.0 - smootherstep(18.25, 19.35, tSec));
+      var sunBloom = smootherstep(INTRO_ACT2_END, INTRO_ACT2_END + 0.75, tSec);
+      var otherFade = tSec < (INTRO_ACT3_END + 0.05) ? 1.0 : Math.max(0.0, 1.0 - smootherstep(INTRO_ACT3_END + 0.05, INTRO_ACT4A_END - 0.30, tSec));
+      var sunVis = sunBloom * otherFade;
       if (introParadeSunMat) {
         introParadeSunMat.uniforms.uTime.value = tSec;
-        introParadeSunMat.uniforms.uFade.value = otherFade;
+        introParadeSunMat.uniforms.uFade.value = sunVis;
       }
-      if (introParadeSunRaysMesh) introParadeSunRaysMesh.rotation.z = (tSec - 13.60) * 0.06;
-      if (introParadeSunGlowMat) introParadeSunGlowMat.opacity = otherFade;
-      if (introParadeSunCoronaMat) introParadeSunCoronaMat.opacity = otherFade;
-      if (introParadeSunRaysMat) introParadeSunRaysMat.opacity = 0.28 * otherFade;
-      if (introParadeSunFlareMat) introParadeSunFlareMat.opacity = 0.20 * otherFade;
+      if (introParadeSunRaysMesh) introParadeSunRaysMesh.rotation.z = (tSec - INTRO_ACT2_END) * 0.06;
+      if (introParadeSunGlowMat) introParadeSunGlowMat.opacity = sunVis;
+      if (introParadeSunCoronaMat) introParadeSunCoronaMat.opacity = sunVis;
+      if (introParadeSunRaysMat) introParadeSunRaysMat.opacity = 0.28 * sunVis;
+      if (introParadeSunFlareMat) introParadeSunFlareMat.opacity = 0.20 * sunVis;
 
-      var arcFade = smootherstep(13.70, 15.40, tSec) * otherFade;
+      var arcFade = smootherstep(INTRO_ACT2_END + 0.25, INTRO_ACT2_END + 2.00, tSec) * otherFade;
       for (var ai2 = 0; ai2 < introParadeArcs.length; ai2++) {
         introParadeArcs[ai2].mat.opacity = introParadeArcs[ai2].baseOp * arcFade;
       }
 
-      var diveBlend = tSec >= 18.20 ? smootherstep(18.20, 19.65, tSec) : 0.0;
+      var pSunDiveEnd = new THREE.Vector3(-26.0, 8.0, 6.0).normalize();
       for (var pi = 0; pi < introParadePlanets.length; pi++) {
         var pp = introParadePlanets[pi];
-        var tStart = 13.65 + pp.idx * 0.34;
-        var raw = Math.max(0, Math.min(1, (tSec - tStart) / 1.35));
+        var tStart = INTRO_ACT2_END + 0.20 + pp.idx * 0.42;
+        var raw = Math.max(0, Math.min(1, (tSec - tStart) / 1.65));
         var em = 1.0 - Math.pow(1.0 - raw, 3.6);
         var pVis = pp.isJup ? (raw > 0.001) : (raw > 0.001 && otherFade > 0.01);
         pp.group.visible = pVis;
@@ -3191,38 +4665,42 @@
           pp.group.position.x += awaySign * diveBlend * 12.0;
         }
         pp.mesh.rotation.y = pp.isJup
-          ? Math.max(-0.085, (tSec - INTRO_DURATION) * 0.04)
-          : ((tSec - 13.60) * 0.16 + pi * 0.45);
+          ? (tSec - INTRO_DURATION) * 0.04
+          : ((tSec - INTRO_ACT2_END) * 0.16 + pi * 0.45);
 
-        if (pp.mat && pp.mat.uniforms) {
-          if (pp.mat.uniforms.uSpin) pp.mat.uniforms.uSpin.value = (tSec - 13.60) * 0.04;
-          if (pp.mat.uniforms.uFade) pp.mat.uniforms.uFade.value = pp.isJup ? 1.0 : otherFade;
-          if (pp.isJup && diveBlend > 0.001) {
-            pp.mat.uniforms.uSunPos.value.set(
-              -20.5 + (-16.6 - (-20.5)) * diveBlend,
-              0.5 + (6.3 - 0.5) * diveBlend,
-              -24.0 + (8.2 - (-24.0)) * diveBlend
-            );
-          } else {
-            pp.mat.uniforms.uSunPos.value.set(-20.5, 0.5, -24.0);
-          }
+        if (pp.isJup && pp.mat && pp.mat.uniforms) {
+          var pSunParade = new THREE.Vector3(
+            PARADE_SUN_POS[0] - pp.group.position.x,
+            PARADE_SUN_POS[1] - pp.group.position.y,
+            PARADE_SUN_POS[2] - pp.group.position.z
+          ).normalize().add(new THREE.Vector3(0.0, 0.14, 0.34)).normalize();
+          pp.mat.uniforms.uSunDir.value.copy(pSunParade).lerp(pSunDiveEnd, diveBlend).normalize();
+          pp.mat.uniforms.uSunInt.value = 1.56 + (1.45 - 1.56) * diveBlend;
+          pp.mat.uniforms.uBoost.value = highContrastMode ? 1.18 : 1.0;
+          pp.mat.uniforms.uThermal.value = 0;
+          pp.mat.uniforms.uTime.value = tSec;
+          if (pp.haloMat) pp.haloMat.opacity = 0.26 * diveBlend;
+        } else if (pp.mat && pp.mat.uniforms) {
+          if (pp.mat.uniforms.uSpin) pp.mat.uniforms.uSpin.value = (tSec - INTRO_ACT2_END) * 0.04;
+          if (pp.mat.uniforms.uFade) pp.mat.uniforms.uFade.value = otherFade;
+          pp.mat.uniforms.uSunPos.value.set(PARADE_SUN_POS[0], PARADE_SUN_POS[1], PARADE_SUN_POS[2]);
         }
         if (pp.atmoMat) {
-          pp.atmoMat.uniforms.uIntensity.value = (pp.idx === 2 ? 0.86 : 0.46) * (pp.isJup ? 1.0 : otherFade);
+          pp.atmoMat.uniforms.uIntensity.value = (pp.idx === 2 ? 0.86 : 0.46) * otherFade;
         }
         if (pp.ringMat) {
           pp.ringMat.uniforms.uPlanetCenter.value.copy(pp.group.position);
-          pp.ringMat.uniforms.uSunDir.value.set(-20.5, 0.5, -24.0).sub(pp.group.position).normalize().add(new THREE.Vector3(0, 0.16, 0.44)).normalize();
+          pp.ringMat.uniforms.uSunDir.value.set(PARADE_SUN_POS[0], PARADE_SUN_POS[1], PARADE_SUN_POS[2]).sub(pp.group.position).normalize().add(new THREE.Vector3(0, 0.16, 0.44)).normalize();
           pp.ringMat.uniforms.uGate.value = smootherstep(0.0, 0.12, raw) * otherFade;
         }
       }
 
-      if (tSec < 18.20) {
-        var pf = smootherstep(13.60, 17.30, tSec);
-        var cX = 5.5 + (9.5 - 5.5) * pf;
-        var cY = 2.1 + (2.5 - 2.1) * pf;
-        var cZ = 54.0 + (60.0 - 54.0) * pf;
-        var lX = 8.0 + (9.0 - 8.0) * pf;
+      if (tSec < INTRO_ACT3_END) {
+        var pf = smootherstep(INTRO_ACT2_END, INTRO_ACT2_END + 5.20, tSec);
+        var cX = 6.5 + (10.5 - 6.5) * pf;
+        var cY = 2.1 + (2.4 - 2.1) * pf;
+        var cZ = 56.5 + (62.5 - 56.5) * pf;
+        var lX = 8.8 + (10.5 - 8.8) * pf;
         var lY = -1.1 + (-1.2 - (-1.1)) * pf;
 
         camera.up.set(0, 1, 0);
@@ -3232,27 +4710,27 @@
           camera.fov = 40.0;
           camera.updateProjectionMatrix();
         }
-        if (introFlashEl) {
-          var fInP = tSec < 13.86 ? (1.0 - smootherstep(13.60, 13.86, tSec)) * 0.45 : 0;
-          introFlashEl.style.opacity = Math.max(0, fInP).toFixed(3);
-        }
+        if (introFlashEl) introFlashEl.style.opacity = '0';
         if (introTitleEl) {
           introTitleEl.classList.remove('is-showcase');
           introTitleEl.classList.add('is-parade');
-          if (introTitleEl.textContent !== 'СОЛНЕЧНАЯ СИСТЕМА') introTitleEl.textContent = 'СОЛНЕЧНАЯ СИСТЕМА';
-          var sysOp = smootherstep(15.30, 16.00, tSec) * (1.0 - smootherstep(17.75, 18.18, tSec));
+          if (introTitleEl.textContent !== 'СОЛНЕЧНАЯ\nСИСТЕМА') introTitleEl.textContent = 'СОЛНЕЧНАЯ\nСИСТЕМА';
+          var sysOp = smootherstep(INTRO_ACT2_END + 2.10, INTRO_ACT2_END + 3.00, tSec) * (1.0 - smootherstep(INTRO_ACT3_END - 0.70, INTRO_ACT3_END - 0.05, tSec));
           introTitleEl.style.opacity = sysOp.toFixed(3);
           introTitleEl.style.transform = 'translateY(' + ((1.0 - pf) * 8.0).toFixed(1) + 'px)';
         }
       } else {
-        // Phase 4A (18.20..19.65): Continuous seamless dive onto Parade Jupiter (14.5, -1.7, 2.2) — ZERO flash!
-        var df = smootherstep(18.20, 19.65, tSec);
-        var dX = 9.5 + (14.5 - 9.5) * df + Math.sin(df * Math.PI) * -2.6;
-        var dY = 2.5 + (-1.28 - 2.5) * df;
-        var dZ = 60.0 + (11.73 - 60.0) * df;
-        var dlX = 9.0 + (14.5 - 9.0) * df;
-        var dlY = -1.2 + (-1.7 - (-1.2)) * df;
-        var dlZ = 0.0 + (2.2 - 0.0) * df;
+        // Phase 4A (36.10..37.75s): Continuous seamless dive onto Parade Jupiter — ZERO flash!
+        var df = smootherstep(INTRO_ACT3_END, INTRO_ACT4A_END, tSec);
+        var endCamX = PARADE_JUP_END[0];
+        var endCamY = PARADE_JUP_END[1] + PARADE_JUP_R * 0.12;
+        var endCamZ = PARADE_JUP_END[2] + PARADE_JUP_R * 2.78;
+        var dX = 10.5 + (endCamX - 10.5) * df + Math.sin(df * Math.PI) * -2.2;
+        var dY = 2.4 + (endCamY - 2.4) * df;
+        var dZ = 62.5 + (endCamZ - 62.5) * df;
+        var dlX = 10.5 + (PARADE_JUP_END[0] - 10.5) * df;
+        var dlY = -1.2 + (PARADE_JUP_END[1] - (-1.2)) * df;
+        var dlZ = 0.0 + (PARADE_JUP_END[2] - 0.0) * df;
         var dFov = 40.0 + (38.0 - 40.0) * df;
 
         camera.up.set(0, 1, 0);
@@ -3269,21 +4747,22 @@
         if (introFlashEl) introFlashEl.style.opacity = '0';
       }
     } else {
-      // Act 4B (19.65..21.80): Continuous orbital ascent over luminous 4K/8K Jupiter -> exact Slide 1!
+      // Act 4B (37.75..40.00s): Continuous orbital ascent over luminous 4K/8K Jupiter -> exact Slide 1!
+      if (introCardEl) introCardEl.style.opacity = '0';
       solarIntroGroup.visible = false;
+      if (milkyWaySky) milkyWaySky.rotation.set(0, 0, 0);
       jupiterGroup.visible = true;
       if (jupiterAtmoShell) jupiterAtmoShell.visible = true;
       if (jupiterFull) jupiterFull.rotation.y = (tSec - INTRO_DURATION) * 0.04;
       if (sunGroup) sunGroup.visible = true;
-      var starVisF = smootherstep(19.65, 21.10, tSec);
       if (starPoints) {
-        starPoints.visible = starVisF > 0.01;
-        if (starPoints.material.uniforms && starPoints.material.uniforms.uOpacity) starPoints.material.uniforms.uOpacity.value = 0.78 * starVisF;
+        starPoints.visible = true;
+        if (starPoints.material.uniforms && starPoints.material.uniforms.uOpacity) starPoints.material.uniforms.uOpacity.value = 0.78;
         starPoints.rotation.y = 0;
       }
       if (heroStars) {
-        heroStars.visible = starVisF > 0.01;
-        if (heroStars.material.uniforms && heroStars.material.uniforms.uOpacity) heroStars.material.uniforms.uOpacity.value = 0.85 * starVisF;
+        heroStars.visible = true;
+        if (heroStars.material.uniforms && heroStars.material.uniforms.uOpacity) heroStars.material.uniforms.uOpacity.value = 0.85;
         heroStars.rotation.y = 0;
       }
       if (introTitleEl) {
@@ -3292,9 +4771,9 @@
       }
       if (introFlashEl) introFlashEl.style.opacity = '0';
 
-      var fAsc = smootherstep(19.65, 21.75, tSec);
-      var fLight = smootherstep(19.65, 21.30, tSec);
-      var fTitle = smootherstep(20.45, 21.65, tSec);
+      var fAsc = smootherstep(INTRO_ACT4A_END, INTRO_DURATION - 0.05, tSec);
+      var fLight = smootherstep(INTRO_ACT4A_END, INTRO_DURATION - 0.50, tSec);
+      var fTitle = smootherstep(INTRO_ACT4A_END + 0.85, INTRO_DURATION - 0.15, tSec);
 
       camRig.px = 0;
       camRig.py = 1.2 + (4.6 - 1.2) * fAsc;
@@ -3308,7 +4787,7 @@
       camRig.sunZ = 6.0 + (12.0 - 6.0) * fLight;
       camRig.sunInt = 1.45 + (1.52 - 1.45) * fLight;
       camRig.thermalInt = 0;
-      camRig.titleY = 9.65 + (10.22 - 9.65) * fTitle;
+      camRig.titleY = 9.05 + (10.65 - 9.05) * fTitle;
       camRig.titleAlpha = fTitle;
 
       camera.up.set(0, 1, 0);
@@ -3348,6 +4827,8 @@
     introRig.t = INTRO_DURATION;
     renderPaused = false;
     if (solarIntroGroup) solarIntroGroup.visible = false;
+    if (introStarfield) introStarfield.rotation.set(0, 0, 0);
+    if (milkyWaySky) milkyWaySky.rotation.set(0, 0, 0);
     if (starPoints) {
       starPoints.visible = true;
       if (starPoints.material.uniforms && starPoints.material.uniforms.uOpacity) starPoints.material.uniforms.uOpacity.value = 0.78;
@@ -3364,6 +4845,7 @@
       introTitleEl.style.opacity = '0';
       introTitleEl.classList.remove('is-showcase', 'is-parade');
     }
+    if (introCardEl) introCardEl.style.opacity = '0';
     if (introFlashEl) introFlashEl.style.opacity = '0';
     document.body.classList.remove('is-intro-active');
     flyTo(0, 0, true);
@@ -3374,13 +4856,15 @@
     }
   }
 
-  function evalCometState(u) {
+  function evalCometState(u, out) {
     var impactU = 0.72;
     var raw = Math.max(0, Math.min(1, u / impactU));
     var s = Math.pow(raw, 1.06);
-    var pos = cometFullCurve.getPointAt(s);
-    var tan = cometFullCurve.getTangentAt(s).normalize();
-    return { pos: pos, tan: tan, s: s };
+    var res = out || { pos: new THREE.Vector3(), tan: new THREE.Vector3(), s: 0 };
+    cometFullCurve.getPointAt(s, res.pos);
+    cometFullCurve.getTangentAt(s, res.tan).normalize();
+    res.s = s;
+    return res;
   }
 
   function setCinemaHud(dimmed, label) {
@@ -3439,7 +4923,7 @@
         shieldMovie.u = 1.0;
         camBankRoll = 0;
         setCinemaHud(false, '');
-        var tgt = getShotTarget(10, 4);
+        var tgt = getShotTarget(9, 4);
         Object.keys(tgt).forEach(function (k) { camRig[k] = tgt[k]; });
       }
     });
@@ -3454,10 +4938,15 @@
       return;
     }
     var rx = (maxRightRatio || 0.45) * window.innerWidth;
-    var cx = Math.min(rx, Math.max(110, (tmpProjVec.x * 0.5 + 0.5) * window.innerWidth));
+    var minX = Math.max(132, el.offsetWidth ? Math.ceil(el.offsetWidth * 0.5) + 14 : 132);
+    var cx = Math.min(rx, Math.max(minX, (tmpProjVec.x * 0.5 + 0.5) * window.innerWidth));
     var cy = Math.min(window.innerHeight * 0.84, Math.max(96, (-tmpProjVec.y * 0.5 + 0.5) * window.innerHeight));
-    el.style.left = cx.toFixed(1) + 'px';
-    el.style.top = cy.toFixed(1) + 'px';
+    if (el._lastPx === undefined || Math.abs(cx - el._lastPx) > 0.1 || Math.abs(cy - el._lastPy) > 0.1) {
+      el._lastPx = cx;
+      el._lastPy = cy;
+      el.style.setProperty('--px', cx.toFixed(1) + 'px');
+      el.style.setProperty('--py', cy.toFixed(1) + 'px');
+    }
     if (textEl && textEl.textContent !== label) textEl.textContent = label;
     el.classList.add('is-visible');
   }
@@ -3474,48 +4963,58 @@
   }
 
   function configureShotLayers(sIdx, stIdx, prevScene, instant) {
-    var wasGal = (prevScene === 7 || prevScene === 9);
-    var isGal = (sIdx === 7 || sIdx === 9);
-    var wasSwarm = (prevScene === 6);
-    var isSwarm = (sIdx === 6);
+    var wasGal = (prevScene === 6 || prevScene === 8);
+    var isGal = (sIdx === 6 || sIdx === 8);
+    var wasSwarm = (prevScene === 5);
+    var isSwarm = (sIdx === 5);
     var wasEarth = (prevScene === 1 || prevScene === 2);
-    var isEarth = (sIdx === 1 || sIdx === 2);
+    var isScale = (sIdx === 1 && stIdx === 1);
+    var isEarth = (sIdx === 1 && stIdx === 0) || sIdx === 2;
 
     jupSpinSpeed = 0.08;
     if (sIdx === 0) jupSpinSpeed = 0.04;
     else if (sIdx === 2) jupSpinSpeed = 0.36;
-    else if (sIdx === 5 || (sIdx === 10 && (stIdx === 1 || stIdx === 4))) jupSpinSpeed = 0;
+    else if (sIdx === 4 || (sIdx === 9 && (stIdx === 1 || stIdx === 4))) jupSpinSpeed = 0;
 
     var tgtL = {
       earthAlpha: isEarth ? 1 : 0,
       earthFly: isEarth ? 1 : (wasEarth && sIdx > 2 ? 2 : 0),
+      scaleAlpha: isScale ? 1 : 0,
       beamProgress: sIdx === 2 ? 1 : 0,
-      magnetoAlpha: sIdx === 3 ? 1 : 0,
-      magnetoDraw: sIdx === 3 ? 1 : 0,
-      auroraAlpha: (sIdx === 3) ? 1 : 0,
-      cutawayOpen: sIdx === 5 ? 1 : 0,
+      magnetoAlpha: 0,
+      magnetoDraw: 0,
+      auroraAlpha: 0,
+      cutawayOpen: sIdx === 4 ? 1 : 0,
       swarmAlpha: isSwarm ? 1 : 0,
       swarmSpread: isSwarm ? 1.0 : 2.5,
       galileanAlpha: isGal ? 1 : 0,
       galileanApproach: isGal ? 1 : 0,
       galileanDepart: (!isGal && wasGal) ? 1 : 0,
-      galOthersAlpha: (sIdx === 9) ? 0 : 1,
-      europaOpen: (sIdx === 9 && stIdx === 2) ? 1 : 0,
-      missionsAlpha: sIdx === 8 ? 1 : 0,
-      missionsDraw: sIdx === 8 ? 1 : 0,
-      baryAlpha: (sIdx === 10 && stIdx === 0) ? 1 : 0,
-      grsAlpha: (sIdx === 10 && stIdx === 1) ? 1 : 0,
-      polesAlpha: (sIdx === 10 && stIdx === 2) ? 1 : 0,
-      heatAlpha: (sIdx === 10 && stIdx === 3) ? 1 : 0,
-      sl9Alpha: (sIdx === 10 && stIdx === 4) ? 1 : 0,
-      dustAlpha: (sIdx === 6 || sIdx === 8) ? 1 : 0
+      galOthersAlpha: (sIdx === 8) ? 0 : 1,
+      europaOpen: (sIdx === 8 && stIdx === 2) ? 1 : 0,
+      missionsAlpha: sIdx === 7 ? 1 : 0,
+      missionsDraw: sIdx === 7 ? 1 : 0,
+      baryAlpha: (sIdx === 9 && stIdx === 0) ? 1 : 0,
+      grsAlpha: (sIdx === 9 && stIdx === 1) ? 1 : 0,
+      polesAlpha: (sIdx === 9 && stIdx === 2) ? 1 : 0,
+      heatAlpha: (sIdx === 9 && stIdx === 3) ? 1 : 0,
+      sl9Alpha: (sIdx === 9 && stIdx === 4) ? 1 : 0,
+      dustAlpha: (sIdx === 5 || sIdx === 7) ? 1 : 0
     };
 
     if (typeof gsap !== 'undefined') gsap.killTweensOf(layerRig);
 
     if (instant || typeof gsap === 'undefined') {
       Object.keys(tgtL).forEach(function (k) { layerRig[k] = tgtL[k]; });
+      if (isScale) startMassScaleMovie(true, false);
+      else stopMassScaleMovie();
       return;
+    }
+
+    if (isScale) {
+      startMassScaleMovie(false, false);
+    } else {
+      stopMassScaleMovie();
     }
 
     if (isEarth && !wasEarth) layerRig.earthFly = 0;
@@ -3530,11 +5029,11 @@
       magnetoAlpha: tgtL.magnetoAlpha,
       magnetoDraw: tgtL.magnetoDraw,
       auroraAlpha: tgtL.auroraAlpha,
-      duration: sIdx === 3 ? 2.1 : 1.15,
+      duration: 1.05,
       ease: 'power2.inOut'
     });
 
-    if (sIdx === 5 && prevScene !== 5 && jupiterFull) {
+    if (sIdx === 4 && prevScene !== 4 && jupiterFull) {
       var targetCutRot = Math.PI * 0.24;
       var curRot = jupiterFull.rotation.y;
       var twoPi = Math.PI * 2;
@@ -3588,7 +5087,7 @@
     gsap.to(layerRig, {
       missionsAlpha: tgtL.missionsAlpha,
       missionsDraw: tgtL.missionsDraw,
-      duration: sIdx === 8 ? 2.25 : 1.0,
+      duration: sIdx === 7 ? 2.25 : 1.0,
       ease: 'power2.inOut'
     });
 
@@ -3603,6 +5102,11 @@
       ease: 'power2.inOut'
     });
     gsap.to(layerRig, {
+      scaleAlpha: tgtL.scaleAlpha,
+      duration: isScale ? 1.10 : 1.25,
+      ease: 'power2.inOut'
+    });
+    gsap.to(layerRig, {
       beamProgress: tgtL.beamProgress,
       duration: tgtL.beamProgress ? 1.65 : 0.6,
       delay: tgtL.beamProgress ? 0.75 : 0,
@@ -3612,44 +5116,40 @@
 
   function getShotTarget(sIdx, stIdx) {
     switch (sIdx) {
-      case 0: // Swirling banded horizon + Dune/Interstellar concentric curved "ЮПИТЕР"
-        return { px: 0, py: 4.6, pz: 20.5, tx: 0, ty: 8.85, tz: 0, fov: 36, sunX: -24, sunY: 16, sunZ: 12, sunInt: 1.52, thermalInt: 0, titleY: 10.22, titleAlpha: 1 };
-      case 1: // Scale & weight
+      case 0: // Swirling banded horizon + 3-row stacked "ЮПИТЕР" poster behind limb
+        return { px: 0, py: 4.6, pz: 20.5, tx: 0, ty: 8.85, tz: 0, fov: 36, sunX: -24, sunY: 16, sunZ: 12, sunInt: 1.52, thermalInt: 0, titleY: 10.65, titleAlpha: 1 };
+      case 1: // Scale (Earth vs Jupiter) OR Cosmic Mass Scale (7 planets vs Jupiter)
         return stIdx === 0
-          ? { px: 11.8, py: 1.6, pz: 41.0, tx: 11.4, ty: -0.2, tz: 0, fov: 40, sunX: 24, sunY: 14, sunZ: 22, sunInt: 1.55, thermalInt: 0, titleY: 15.0, titleAlpha: 0 }
-          : { px: 12.2, py: 3.0, pz: 42.5, tx: 11.6, ty: 0.0, tz: 0, fov: 40, sunX: 24, sunY: 16, sunZ: 20, sunInt: 1.55, thermalInt: 0, titleY: 15.0, titleAlpha: 0 };
+          ? { px: 13.4, py: 1.6, pz: 41.0, tx: 13.0, ty: -0.2, tz: 0, fov: 40, sunX: 24, sunY: 14, sunZ: 22, sunInt: 1.55, thermalInt: 0, titleY: 15.0, titleAlpha: 0 }
+          : { px: 10.2, py: 3.0, pz: 46.5, tx: 10.0, ty: -0.3, tz: 0, fov: 40, sunX: 24, sunY: 16, sunZ: 22, sunInt: 1.55, thermalInt: 0, titleY: 15.0, titleAlpha: 0 };
       case 2: // Camera turns left to reveal permanent Sun (-86, 15, -46) cleanly upper-left while Jupiter stays 26%..49%!
         return { px: 30.0, py: 4.0, pz: 50.0, tx: 10.5, ty: 1.5, tz: -4.0, fov: 48, sunX: -36, sunY: 14, sunZ: 14, sunInt: 1.60, thermalInt: 0, titleY: 15.0, titleAlpha: 0 };
-      case 3: // Top-to-bottom cascading magnetosphere
-        return stIdx === 0
-          ? { px: 14.5, py: 8.5, pz: 54.0, tx: 14.0, ty: 0, tz: 0, fov: 42, sunX: 24, sunY: 16, sunZ: 26, sunInt: 1.52, thermalInt: 0, titleY: 15.0, titleAlpha: 0 }
-          : { px: 17.5, py: 6.0, pz: 60.0, tx: 16.5, ty: 0, tz: 0, fov: 42, sunX: 24, sunY: 16, sunZ: 26, sunInt: 1.50, thermalInt: 0, titleY: 15.0, titleAlpha: 0 };
-      case 4: // Close-up rich equatorial belts
+      case 3: // Chemistry & Star Threshold: close-up rich equatorial belts
         return { px: 9.8, py: -0.4, pz: 27.5, tx: 9.2, ty: -0.2, tz: 0, fov: 38, sunX: 18, sunY: 10, sunZ: 24, sunInt: 1.54, thermalInt: 0, titleY: 15.0, titleAlpha: 0 };
-      case 5: // Clear, well-margined Volumetric 3D Cutaway (never hits top header, bottom slider, or .col-right!)
+      case 4: // Clear, well-margined Volumetric 3D Cutaway
         if (stIdx <= 2) return { px: 11.4, py: 5.2, pz: 45.5, tx: 11.2, ty: 0.0, tz: 0, fov: 38, sunX: 20, sunY: 18, sunZ: 26, sunInt: 1.55, thermalInt: 0, titleY: 15.0, titleAlpha: 0 };
         if (stIdx === 3) return { px: 10.8, py: 4.8, pz: 43.5, tx: 10.6, ty: 0.0, tz: 0, fov: 38, sunX: 20, sunY: 18, sunZ: 26, sunInt: 1.55, thermalInt: 0, titleY: 15.0, titleAlpha: 0 };
         return { px: 10.2, py: 4.2, pz: 41.5, tx: 10.0, ty: 0.0, tz: 0, fov: 38, sunX: 20, sunY: 18, sunZ: 26, sunInt: 1.55, thermalInt: 0, titleY: 15.0, titleAlpha: 0 };
-      case 6: // 115 moons swarm
+      case 5: // 115 moons swarm
         return { px: 20, py: 42, pz: 46, tx: 19, ty: 0, tz: 0, fov: 42, sunX: 30, sunY: 28, sunZ: 25, sunInt: 1.55, thermalInt: 0, titleY: 15.0, titleAlpha: 0 };
-      case 7: // Galilean moons tracked live
+      case 6: // Galilean moons tracked live
         return { px: 0, py: 6, pz: 38, tx: 0, ty: 0, tz: 0, fov: 40, sunX: 30, sunY: 18, sunZ: 28, sunInt: 1.55, thermalInt: 0, titleY: 15.0, titleAlpha: 0 };
-      case 8: // 11 Missions framed well ABOVE bottom .traj-line!
-        return { px: 4, py: 18, pz: 52, tx: 0, ty: -5.5, tz: 0, fov: 42, sunX: 24, sunY: 18, sunZ: 28, sunInt: 1.52, thermalInt: 0, titleY: 15.0, titleAlpha: 0 };
-      case 9: // Life? Tracked Europa
+      case 7: // 11 Missions framed well ABOVE compact bottom .missions-deck!
+        return { px: 4, py: 18, pz: 52, tx: 0, ty: -3.2, tz: 0, fov: 42, sunX: 24, sunY: 18, sunZ: 28, sunInt: 1.52, thermalInt: 0, titleY: 15.0, titleAlpha: 0 };
+      case 8: // Life? Tracked Europa
         return { px: 0, py: 2, pz: 26, tx: 0, ty: 0, tz: 0, fov: 36, sunX: 28, sunY: 14, sunZ: 26, sunInt: 1.54, thermalInt: 0, titleY: 15.0, titleAlpha: 0 };
-      case 10: // 5 Uniques: completely overhauled visualizers!
+      case 9: // 5 Uniques: completely overhauled visualizers!
         if (stIdx === 0) return { px: -2.0, py: 56.0, pz: 24.0, tx: -10.0, ty: 0.0, tz: -6.0, fov: 44, sunX: -12, sunY: 18, sunZ: 22, sunInt: 1.55, thermalInt: 0, titleY: 15.0, titleAlpha: 0 };
         if (stIdx === 1) return { px: 5.5, py: -3.2, pz: 28.0, tx: 5.2, ty: -2.2, tz: 0, fov: 36, sunX: 16, sunY: 8, sunZ: 26, sunInt: 1.50, thermalInt: 0, titleY: 15.0, titleAlpha: 0 };
         if (stIdx === 2) {
           var isSouth = (poleMode === 'south');
           return { px: 8.8, py: isSouth ? -31.5 : 31.5, pz: 6.2, tx: 8.4, ty: isSouth ? -5.8 : 5.8, tz: 0, fov: 38, sunX: 20, sunY: isSouth ? -20 : 20, sunZ: 18, sunInt: 1.50, thermalInt: 0, titleY: 15.0, titleAlpha: 0 };
         }
-        if (stIdx === 3) return { px: 7.5, py: 2.2, pz: 39.5, tx: 7.2, ty: 0, tz: 0, fov: 38, sunX: -24, sunY: 10, sunZ: -6, sunInt: 0.72, thermalInt: 1.0, titleY: 15.0, titleAlpha: 0 };
+        if (stIdx === 3) return { px: 11.8, py: 1.6, pz: 50.0, tx: 11.6, ty: 0.0, tz: 0, fov: 38, sunX: -24, sunY: 10, sunZ: -6, sunInt: 0.72, thermalInt: 1.0, titleY: 15.0, titleAlpha: 0 };
         return { px: 19.8, py: 2.0, pz: 55.0, tx: 18.2, ty: -1.0, tz: 0, fov: 42, sunX: 22, sunY: 14, sunZ: 24, sunInt: 1.55, thermalInt: 0, titleY: 15.0, titleAlpha: 0 };
-      case 11: // Finale crescent cleanly shifted right so bottom-left quote has pure black sky!
+      case 10: // Finale crescent cleanly shifted right so bottom-left quote has pure black sky!
         return { px: -12.5, py: 0.6, pz: 26.5, tx: -8.2, ty: -1.8, tz: 0, fov: 38, sunX: -24, sunY: 8, sunZ: -20, sunInt: 1.85, thermalInt: 0, titleY: 15.0, titleAlpha: 0 };
-      case 12:
+      case 11:
       default:
         return { px: 0, py: 3.5, pz: 40, tx: 0, ty: 0, tz: 0, fov: 40, sunX: 22, sunY: 14, sunZ: 20, sunInt: 1.38, thermalInt: 0, titleY: 15.0, titleAlpha: 0 };
     }
@@ -3699,29 +5199,28 @@
 
   function getTransitionProfile(prevS, prevSt, nextS, nextSt, dist, fromPos, toPos) {
     // Sub-step transitions inside static slides: crisp straight dolly (or 0-move if pose identical)
-    if (prevS === nextS && prevS !== 10) {
+    if (prevS === nextS && prevS !== 9) {
       return { curved: false, dur: dist < 4 ? 0.85 : 1.15, side: 0, up: 0, depth: 0, bank: 0 };
     }
 
     // Selective cinematic orbital curves where an arc reveals geometry or orbits Jupiter
     if (prevS === 0 && nextS === 1) return { curved: true, dur: 2.6, side: -5.5, up: 2.5, depth: 7.0, bank: -0.015 };
     if (prevS === 1 && nextS === 2) return { curved: true, dur: 2.3, side: 7.5, up: -1.5, depth: 7.0, bank: 0.016 };
-    if (prevS === 5 && nextS === 6) return { curved: true, dur: 2.3, side: 7.0, up: 7.5, depth: 6.5, bank: 0.015 };
-    if (prevS === 7 && nextS === 8) return { curved: true, dur: 2.2, side: -8.0, up: 7.0, depth: 7.5, bank: -0.015 };
-    if (prevS === 9 && nextS === 10) return { curved: true, dur: 2.3, side: 8.5, up: 9.0, depth: 7.0, bank: 0.015 };
-    if (prevS === 10 && nextS === 10 && prevSt !== nextSt) {
+    if (prevS === 4 && nextS === 5) return { curved: true, dur: 2.3, side: 7.0, up: 7.5, depth: 6.5, bank: 0.015 };
+    if (prevS === 6 && nextS === 7) return { curved: true, dur: 2.2, side: -8.0, up: 7.0, depth: 7.5, bank: -0.015 };
+    if (prevS === 8 && nextS === 9) return { curved: true, dur: 2.3, side: 8.5, up: 9.0, depth: 7.0, bank: 0.015 };
+    if (prevS === 9 && nextS === 9 && prevSt !== nextSt) {
       if (prevSt === 0 && nextSt === 1) return { curved: true, dur: 2.05, side: -8.0, up: 3.5, depth: 9.5, bank: -0.016 };
       if (prevSt === 1 && nextSt === 2) return { curved: true, dur: 2.00, side: 7.5, up: 4.0, depth: 9.5, bank: 0.015 };
       if (prevSt === 2 && nextSt === 3) return { curved: true, dur: 1.95, side: -8.0, up: 2.5, depth: 10.5, bank: -0.015 };
       return { curved: true, dur: 1.85, side: (nextSt > prevSt ? 1 : -1) * 7.0, up: 3.0, depth: 8.5, bank: 0.014 };
     }
-    if (prevS === 10 && nextS === 11) return { curved: true, dur: 2.4, side: -10.5, up: 3.0, depth: 10.5, bank: -0.018 };
+    if (prevS === 9 && nextS === 10) return { curved: true, dur: 2.4, side: -10.5, up: 3.0, depth: 10.5, bank: -0.018 };
 
     // Clean straight transitions where direct dolly/pullback reads sharpest
-    if (prevS === 2 && nextS === 3) return { curved: false, dur: 1.85, side: 0, up: 0, depth: 0, bank: 0 };
-    if (prevS === 3 && nextS === 4) return { curved: false, dur: 1.75, side: 0, up: 0, depth: 0, bank: 0 };
-    if (prevS === 4 && nextS === 5) return { curved: false, dur: 1.80, side: 0, up: 0, depth: 0, bank: 0 };
-    if (prevS === 11 && nextS === 12) return { curved: false, dur: 1.60, side: 0, up: 0, depth: 0, bank: 0 };
+    if (prevS === 2 && nextS === 3) return { curved: false, dur: 1.80, side: 0, up: 0, depth: 0, bank: 0 };
+    if (prevS === 3 && nextS === 4) return { curved: false, dur: 1.80, side: 0, up: 0, depth: 0, bank: 0 };
+    if (prevS === 10 && nextS === 11) return { curved: false, dur: 1.60, side: 0, up: 0, depth: 0, bank: 0 };
 
     // Reverse or Overview jump: arc ONLY if the straight chord would clip through Jupiter!
     var minR = segmentDistToOrigin(fromPos, toPos);
@@ -3829,7 +5328,7 @@
     gsap.to(camFlight, {
       t: 1,
       duration: profile.dur,
-      ease: 'power2.inOut',
+      ease: cineEase,
       onUpdate: function () {
         var b = camFlight.t;
         if (camFlight.curved && camFlight.posCurve) {
@@ -3867,11 +5366,11 @@
     currentStep = stIdx || 0;
     configureShotLayers(currentScene, currentStep, prevScene, instant);
 
-    if (currentScene !== 10 || currentStep !== 4) {
+    if (currentScene !== 9 || currentStep !== 4) {
       stopCometShieldMovie();
     }
 
-    if (currentScene === 10 && (currentStep === 1 || currentStep === 4)) {
+    if (currentScene === 9 && (currentStep === 1 || currentStep === 4)) {
       var targetAngle = Math.atan2(Math.cos(GRS_PHI), Math.sin(GRS_PHI));
       if (instant || typeof gsap === 'undefined') {
         jupiterFull.rotation.y = targetAngle;
@@ -3880,26 +5379,29 @@
       }
     }
 
-    if (currentScene === 10 && currentStep === 4) {
-      if (!instant) {
+    if (currentScene === 9 && currentStep === 4) {
+      var useShieldVideo = Boolean(window.JupiterDeck3D && window.JupiterDeck3D.usesShieldVideo && window.JupiterDeck3D.usesShieldVideo());
+      if (!instant && !useShieldVideo) {
         startCometShieldMovie();
         return;
       } else {
         stopCometShieldMovie();
         layerRig.heatAlpha = 0;
         camRig.thermalInt = 0;
+        if (pinAEl) pinAEl.classList.remove('is-visible', 'is-below');
+        if (pinBEl) pinBEl.classList.remove('is-visible', 'is-below');
       }
     }
 
-    if (currentScene === 7 || currentScene === 9) {
+    if (currentScene === 6 || currentScene === 8) {
       if (typeof gsap !== 'undefined') gsap.killTweensOf(camFlight);
       camFlight.active = false;
       camBankRoll = 0;
-      var nextMoonIdx = (currentScene === 9) ? 1 : (currentStep || 0);
+      var nextMoonIdx = (currentScene === 8) ? 1 : (currentStep || 0);
       var isSameMoon = (prevScene === currentScene) && (nextMoonIdx === trackedMoonIdx);
       trackedMoonIdx = nextMoonIdx;
-      galileanSpeedMult = (currentScene === 9) ? 0 : galileanSpeedMult;
-      if (currentScene === 9 && prevScene !== 9) {
+      galileanSpeedMult = (currentScene === 8) ? 0 : galileanSpeedMult;
+      if (currentScene === 8 && prevScene !== 8) {
         galileanMeshes[1].angle = 1.1;
       }
       if (isSameMoon && !instant) {
@@ -3909,6 +5411,7 @@
       if (instant || typeof gsap === 'undefined') {
         moonBlend.t = 1;
         moonFromPose = null;
+        camSm.init = false;
         if (livePose) Object.keys(livePose).forEach(function (k) { camRig[k] = livePose[k]; });
       } else {
         gsap.killTweensOf(moonBlend);
@@ -3921,7 +5424,7 @@
           fov: camRig.fov, sunInt: camRig.sunInt, thermalInt: camRig.thermalInt
         };
         moonBlend.t = 0;
-        gsap.to(moonBlend, { t: 1, duration: 2.2, ease: 'power2.inOut' });
+        gsap.to(moonBlend, { t: 1, duration: 2.2, ease: cineEase });
       }
       return;
     }
@@ -3934,6 +5437,7 @@
       if (typeof gsap !== 'undefined') gsap.killTweensOf(camFlight);
       camFlight.active = false;
       camBankRoll = 0;
+      camSm.init = false;
       Object.keys(tgt).forEach(function (k) { camRig[k] = tgt[k]; });
       camRig.arcY = 0;
       camRig.arcZ = 0;
@@ -4171,7 +5675,7 @@
     var qW = cp.rtBlurH2.width;
     var qH = cp.rtBlurH2.height;
 
-    var useMotionBlur = (tSec > 0.04 && tSec < 5.08) || (tSec > 18.24 && tSec < 19.62);
+    var useMotionBlur = (tSec > 0.04 && tSec < INTRO_ACT1_END - 0.12) || (tSec > INTRO_ACT3_END + 0.04 && tSec < INTRO_ACT4A_END - 0.03);
     var baseTex = cp.rtScene.texture;
 
     if (useMotionBlur) {
@@ -4211,7 +5715,7 @@
       baseTex = cp.rtScene.texture;
     }
 
-    var postMix = tSec < 20.80 ? 1.0 : (1.0 - smootherstep(20.80, 21.75, tSec));
+    var postMix = tSec < (INTRO_DURATION - 1.00) ? 1.0 : (1.0 - smootherstep(INTRO_DURATION - 1.00, INTRO_DURATION - 0.05, tSec));
     if (postMix > 0.002) {
       // Pass 2: Bright extract for Bloom
       cp.quadMesh.material = cp.brightMat;
@@ -4271,35 +5775,630 @@
     renderer.render(cp.quadScene, cp.postCam);
   }
 
-  function resize() {
+  function disableFogOnSubtree(root) {
+    if (!root) return;
+    root.traverse(function (obj) {
+      var m = obj.material;
+      if (!m) return;
+      if (Array.isArray(m)) {
+        for (var i = 0; i < m.length; i++) {
+          if (m[i]) m[i].fog = false;
+        }
+      } else {
+        m.fog = false;
+      }
+    });
+  }
+
+  function warmUpGpu() {
+    if (!renderer || !scene || !camera) return;
+    var groups = [
+      earthGroup, magnetoGroup, auroraGroup, swarmGroup, galileanGroup,
+      missionsGroup, shieldMovieGroup, impactFxGroup, jupiterCutawayGroup,
+      europaCutawayGroup, grsOverlayGroup, polarVortexGroup, heatFlowGroup,
+      baryOverlayGroup, sl9ScarsGroup, dustRing, lightBeamLine, cometGroup
+    ];
+    var savedVis = [];
+    for (var i = 0; i < groups.length; i++) {
+      savedVis.push(groups[i] ? groups[i].visible : false);
+      if (groups[i]) groups[i].visible = true;
+    }
+    var seenTex = [];
+    var initOneTex = function (t) {
+      if (t && t.isTexture && seenTex.indexOf(t) === -1) {
+        seenTex.push(t);
+        try { renderer.initTexture(t); } catch (e) {}
+      }
+    };
+    Object.keys(texCache).forEach(function (k) { initOneTex(texCache[k]); });
+    Object.keys(introTexMap).forEach(function (k) { initOneTex(introTexMap[k]); });
+    scene.traverse(function (obj) {
+      var m = obj.material;
+      if (!m) return;
+      var mats = Array.isArray(m) ? m : [m];
+      for (var j = 0; j < mats.length; j++) {
+        var mt = mats[j];
+        if (!mt) continue;
+        initOneTex(mt.map);
+        initOneTex(mt.bumpMap);
+        initOneTex(mt.alphaMap);
+        initOneTex(mt.emissiveMap);
+      }
+    });
+    try { renderer.compile(scene, camera); } catch (e) {}
+    for (var k = 0; k < groups.length; k++) {
+      if (groups[k]) groups[k].visible = savedVis[k];
+    }
+  }
+
+  function disposePost() {
+    if (!post) return;
+    if (post.rtScene) post.rtScene.dispose();
+    if (post.mips) {
+      for (var i = 0; i < post.mips.length; i++) {
+        if (post.mips[i]) post.mips[i].dispose();
+      }
+    }
+    ['prefilterMat', 'downMat', 'upMat', 'compMat'].forEach(function (k) {
+      if (post[k]) post[k].dispose();
+    });
+    if (post.quadGeo) post.quadGeo.dispose();
+    post = null;
+    if (renderer) renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    document.body.classList.remove('has-post-fx');
+  }
+
+  function initPost() {
+    if (!renderer || cinemaMode) return;
+    disposePost();
+    var gl = renderer.getContext();
+    var isW2 = Boolean(renderer.capabilities && renderer.capabilities.isWebGL2);
+    var hasHF = isW2
+      ? renderer.extensions.has('EXT_color_buffer_float')
+      : (renderer.extensions.has('OES_texture_half_float') && renderer.extensions.has('EXT_color_buffer_half_float'));
+    var rtType = hasHF ? THREE.HalfFloatType : THREE.UnsignedByteType;
+
+    var tier = QUALITY_TIERS[qualityState ? qualityState.tier : 1];
+    var msaa = isW2 ? tier.msaa : 0;
+    var levels = tier.bloomLevels;
+    if (levels <= 0) {
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      return;
+    }
+
+    renderer.getDrawingBufferSize(tmpV2_size);
+    var w = Math.max(2, tmpV2_size.x);
+    var h = Math.max(2, tmpV2_size.y);
+
+    var rtScene = new THREE.WebGLRenderTarget(w, h, {
+      format: THREE.RGBAFormat,
+      type: rtType,
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      depthBuffer: true,
+      stencilBuffer: false,
+      samples: msaa
+    });
+
+    var mips = [];
+    var mw = Math.max(2, Math.floor(w / 2));
+    var mh = Math.max(2, Math.floor(h / 2));
+    for (var i = 0; i < levels; i++) {
+      mips.push(new THREE.WebGLRenderTarget(mw, mh, {
+        format: THREE.RGBAFormat,
+        type: rtType,
+        minFilter: THREE.LinearFilter,
+        magFilter: THREE.LinearFilter,
+        depthBuffer: false,
+        stencilBuffer: false
+      }));
+      mw = Math.max(2, Math.floor(mw / 2));
+      mh = Math.max(2, Math.floor(mh / 2));
+    }
+
+    var quadVert = [
+      'varying vec2 vUv;',
+      'void main() {',
+      '  vUv = uv;',
+      '  gl_Position = vec4(position.xy, 0.0, 1.0);',
+      '}'
+    ].join('\n');
+
+    var prefilterMat = new THREE.ShaderMaterial({
+      uniforms: {
+        tDiffuse: { value: null },
+        uTexel: { value: new THREE.Vector2(1.0 / w, 1.0 / h) },
+        uThreshold: { value: hasHF ? 1.0 : 0.82 },
+        uKnee: { value: 0.50 }
+      },
+      vertexShader: quadVert,
+      fragmentShader: [
+        'uniform sampler2D tDiffuse;',
+        'uniform vec2 uTexel;',
+        'uniform float uThreshold;',
+        'uniform float uKnee;',
+        'varying vec2 vUv;',
+        'vec3 fireflySample(vec2 uv) {',
+        '  vec3 c = texture2D(tDiffuse, uv).rgb;',
+        '  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));',
+        '  return c / (1.0 + max(0.0, l));',
+        '}',
+        'void main() {',
+        '  vec3 c = (fireflySample(vUv + vec2(-uTexel.x, -uTexel.y)) +',
+        '            fireflySample(vUv + vec2( uTexel.x, -uTexel.y)) +',
+        '            fireflySample(vUv + vec2(-uTexel.x,  uTexel.y)) +',
+        '            fireflySample(vUv + vec2( uTexel.x,  uTexel.y))) * 0.25;',
+        '  float lum = max(c.r, max(c.g, c.b));',
+        '  float rq = clamp(lum - (uThreshold - uKnee), 0.0, 2.0 * uKnee);',
+        '  rq = (rq * rq) / (4.0 * uKnee + 0.0001);',
+        '  float w = max(rq, lum - uThreshold) / max(lum, 0.0001);',
+        '  gl_FragColor = vec4(c * max(w, 0.0), 1.0);',
+        '}'
+      ].join('\n'),
+      depthTest: false, depthWrite: false
+    });
+
+    var downMat = new THREE.ShaderMaterial({
+      uniforms: {
+        tDiffuse: { value: null },
+        uHalfTexel: { value: new THREE.Vector2(0.5 / w, 0.5 / h) }
+      },
+      vertexShader: quadVert,
+      fragmentShader: [
+        'uniform sampler2D tDiffuse;',
+        'uniform vec2 uHalfTexel;',
+        'varying vec2 vUv;',
+        'void main() {',
+        '  vec3 sum = texture2D(tDiffuse, vUv).rgb * 4.0;',
+        '  sum += texture2D(tDiffuse, vUv - uHalfTexel).rgb;',
+        '  sum += texture2D(tDiffuse, vUv + uHalfTexel).rgb;',
+        '  sum += texture2D(tDiffuse, vUv + vec2(uHalfTexel.x, -uHalfTexel.y)).rgb;',
+        '  sum += texture2D(tDiffuse, vUv - vec2(uHalfTexel.x, -uHalfTexel.y)).rgb;',
+        '  gl_FragColor = vec4(sum * 0.125, 1.0);',
+        '}'
+      ].join('\n'),
+      depthTest: false, depthWrite: false
+    });
+
+    var upMat = new THREE.ShaderMaterial({
+      uniforms: {
+        tDiffuse: { value: null },
+        uHalfTexel: { value: new THREE.Vector2(0.5 / w, 0.5 / h) }
+      },
+      vertexShader: quadVert,
+      fragmentShader: [
+        'uniform sampler2D tDiffuse;',
+        'uniform vec2 uHalfTexel;',
+        'varying vec2 vUv;',
+        'void main() {',
+        '  vec2 h = uHalfTexel;',
+        '  vec3 sum = texture2D(tDiffuse, vUv + vec2(-h.x * 2.0, 0.0)).rgb;',
+        '  sum += texture2D(tDiffuse, vUv + vec2(-h.x, h.y)).rgb * 2.0;',
+        '  sum += texture2D(tDiffuse, vUv + vec2(0.0, h.y * 2.0)).rgb;',
+        '  sum += texture2D(tDiffuse, vUv + vec2(h.x, h.y)).rgb * 2.0;',
+        '  sum += texture2D(tDiffuse, vUv + vec2(h.x * 2.0, 0.0)).rgb;',
+        '  sum += texture2D(tDiffuse, vUv + vec2(h.x, -h.y)).rgb * 2.0;',
+        '  sum += texture2D(tDiffuse, vUv + vec2(0.0, -h.y * 2.0)).rgb;',
+        '  sum += texture2D(tDiffuse, vUv + vec2(-h.x, -h.y)).rgb * 2.0;',
+        '  gl_FragColor = vec4(sum / 12.0, 1.0);',
+        '}'
+      ].join('\n'),
+      transparent: true, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false
+    });
+
+    var compMat = new THREE.ShaderMaterial({
+      uniforms: {
+        tBase: { value: null },
+        tBloom: { value: null },
+        uExposure: { value: highContrastMode ? 1.16 : 1.02 },
+        uBloomStrength: { value: 0.34 },
+        uVignette: { value: 0.42 },
+        uAspect: { value: w / h },
+        uCA: { value: tier.ca },
+        uGrain: { value: tier.grain },
+        uTime: { value: 0 }
+      },
+      vertexShader: quadVert,
+      fragmentShader: [
+        'uniform sampler2D tBase;',
+        'uniform sampler2D tBloom;',
+        'uniform float uExposure;',
+        'uniform float uBloomStrength;',
+        'uniform float uVignette;',
+        'uniform float uAspect;',
+        'uniform float uCA;',
+        'uniform float uGrain;',
+        'uniform float uTime;',
+        'varying vec2 vUv;',
+        'vec3 rrtAndODTFit(vec3 v) {',
+        '  vec3 a = v * (v + 0.0245786) - 0.000090537;',
+        '  vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081;',
+        '  return a / b;',
+        '}',
+        'vec3 acesFilmic(vec3 color) {',
+        '  const mat3 ACESInputMat = mat3(',
+        '    vec3(0.59719, 0.07600, 0.02840),',
+        '    vec3(0.35458, 0.90834, 0.13383),',
+        '    vec3(0.04823, 0.01566, 0.83777)',
+        '  );',
+        '  const mat3 ACESOutputMat = mat3(',
+        '    vec3( 1.60475, -0.10208, -0.00327),',
+        '    vec3(-0.53108,  1.10813, -0.07276),',
+        '    vec3(-0.07367, -0.00605,  1.07602)',
+        '  );',
+        '  color *= uExposure / 0.6;',
+        '  color = ACESInputMat * color;',
+        '  color = rrtAndODTFit(color);',
+        '  color = ACESOutputMat * color;',
+        '  return clamp(color, 0.0, 1.0);',
+        '}',
+        'float hash12(vec2 p) {',
+        '  vec3 p3 = fract(vec3(p.xyx) * 0.1031);',
+        '  p3 += dot(p3, p3.yzx + 33.33);',
+        '  return fract((p3.x + p3.y) * p3.z);',
+        '}',
+        'void main() {',
+        '  vec2 dc = vUv - vec2(0.5);',
+        '  vec3 base;',
+        '  if (uCA > 0.00001) {',
+        '    float r2 = dot(dc, dc);',
+        '    vec2 off = dc * uCA * r2;',
+        '    base = vec3(',
+        '      texture2D(tBase, vUv + off).r,',
+        '      texture2D(tBase, vUv).g,',
+        '      texture2D(tBase, vUv - off).b',
+        '    );',
+        '  } else {',
+        '    base = texture2D(tBase, vUv).rgb;',
+        '  }',
+        '  vec3 bloom = texture2D(tBloom, vUv).rgb;',
+        '  vec3 col = base + bloom * uBloomStrength;',
+        '  col = acesFilmic(col);',
+        '  float vigDist = length(dc * vec2(uAspect, 1.0)) * 1.25;',
+        '  col *= 1.0 - uVignette * smoothstep(0.35, 1.05, vigDist);',
+        '  gl_FragColor = vec4(col, 1.0);',
+        '  #include <encodings_fragment>',
+        '  float dither = (hash12(gl_FragCoord.xy + fract(uTime) * vec2(113.1, 71.7)) - 0.5) * (uGrain + 1.0 / 255.0);',
+        '  gl_FragColor.rgb = clamp(gl_FragColor.rgb + dither, 0.0, 1.0);',
+        '}'
+      ].join('\n'),
+      depthTest: false, depthWrite: false
+    });
+
+    var quadGeo = new THREE.PlaneGeometry(2, 2);
+    var postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    var quadScene = new THREE.Scene();
+    var quadMesh = new THREE.Mesh(quadGeo, compMat);
+    quadMesh.frustumCulled = false;
+    quadScene.add(quadMesh);
+
+    post = {
+      w: w, h: h, msaa: msaa, levels: levels, isHalfFloat: hasHF,
+      rtScene: rtScene, mips: mips,
+      quadGeo: quadGeo, postCam: postCam, quadScene: quadScene, quadMesh: quadMesh,
+      prefilterMat: prefilterMat, downMat: downMat, upMat: upMat, compMat: compMat
+    };
+
+    renderer.toneMapping = THREE.NoToneMapping;
+    document.body.classList.add('has-post-fx');
+  }
+
+  function resizePost() {
+    if (!post || !renderer) return;
+    renderer.getDrawingBufferSize(tmpV2_size);
+    var w = Math.max(2, tmpV2_size.x);
+    var h = Math.max(2, tmpV2_size.y);
+    if (post.w === w && post.h === h) return;
+    post.w = w;
+    post.h = h;
+    post.rtScene.setSize(w, h);
+    var mw = Math.max(2, Math.floor(w / 2));
+    var mh = Math.max(2, Math.floor(h / 2));
+    for (var i = 0; i < post.mips.length; i++) {
+      post.mips[i].setSize(mw, mh);
+      mw = Math.max(2, Math.floor(mw / 2));
+      mh = Math.max(2, Math.floor(mh / 2));
+    }
+    post.compMat.uniforms.uAspect.value = w / h;
+  }
+
+  function rebuildPost() {
+    if (cinemaMode) return;
+    initPost();
+  }
+
+  function renderMain() {
+    if (!renderer || !scene || !camera) return;
+    if (!post) {
+      renderer.setRenderTarget(null);
+      renderer.render(scene, camera);
+      return;
+    }
+    var p = post;
+    var lv = p.mips.length;
+
+    renderer.setRenderTarget(p.rtScene);
+    renderer.render(scene, camera);
+
+    p.quadMesh.material = p.prefilterMat;
+    p.prefilterMat.uniforms.tDiffuse.value = p.rtScene.texture;
+    p.prefilterMat.uniforms.uTexel.value.set(1.0 / p.w, 1.0 / p.h);
+    renderer.setRenderTarget(p.mips[0]);
+    renderer.render(p.quadScene, p.postCam);
+
+    p.quadMesh.material = p.downMat;
+    for (var i = 1; i < lv; i++) {
+      var prev = p.mips[i - 1];
+      p.downMat.uniforms.tDiffuse.value = prev.texture;
+      p.downMat.uniforms.uHalfTexel.value.set(0.5 / prev.width, 0.5 / prev.height);
+      renderer.setRenderTarget(p.mips[i]);
+      renderer.render(p.quadScene, p.postCam);
+    }
+
+    p.quadMesh.material = p.upMat;
+    renderer.autoClear = false;
+    for (var j = lv - 1; j >= 1; j--) {
+      var src = p.mips[j];
+      var dst = p.mips[j - 1];
+      p.upMat.uniforms.tDiffuse.value = src.texture;
+      p.upMat.uniforms.uHalfTexel.value.set(0.5 / src.width, 0.5 / src.height);
+      renderer.setRenderTarget(dst);
+      renderer.render(p.quadScene, p.postCam);
+    }
+    renderer.autoClear = true;
+
+    p.quadMesh.material = p.compMat;
+    p.compMat.uniforms.tBase.value = p.rtScene.texture;
+    p.compMat.uniforms.tBloom.value = p.mips[0].texture;
+    p.compMat.uniforms.uTime.value = simTime;
+    p.compMat.uniforms.uBloomStrength.value = 0.9 / Math.max(1, lv) * 2.0;
+    renderer.setRenderTarget(null);
+    renderer.render(p.quadScene, p.postCam);
+  }
+
+  function computeInitialQuality(gpuStr) {
+    var s = (gpuStr || '').toLowerCase();
+    var w = window.innerWidth || 1280;
+    var h = window.innerHeight || 720;
+    var basePR = Math.min(window.devicePixelRatio || 1, 2);
+    var tier = 2;
+    var isUltraLow = /swiftshader|llvmpipe|microsoft basic|mali-4|mali-t|powervr/.test(s);
+    var isDiscrete = !isUltraLow && /nvidia|geforce|rtx|gtx|radeon rx|radeon pro|arc a/.test(s) && !/vega|radeon\(tm\) graphics|uhd|hd graphics/.test(s);
+    if (isDiscrete) {
+      tier = 0;
+    } else if (isUltraLow) {
+      tier = 3;
+    } else if (/iris\s*xe|apple\s*m/.test(s) && (w * h * basePR * basePR) <= 2.3e6) {
+      tier = 1;
+    } else {
+      tier = 2;
+    }
+    var budget = QUALITY_TIERS[tier].maxPixels || 1.55e6;
+    var rawScale = Math.sqrt(budget / Math.max(1, w * h * basePR * basePR));
+    var sc = Math.max(0.35, Math.min(QUALITY_TIERS[tier].maxScale, rawScale));
+    return { tier: tier, scale: sc, startTier: tier };
+  }
+
+  function applyRenderSize() {
     if (!renderer || !camera) return;
-    var w = window.innerWidth;
-    var h = window.innerHeight;
+    var w = Math.max(1, window.innerWidth || 1);
+    var h = Math.max(1, window.innerHeight || 1);
+    var basePR = Math.min(window.devicePixelRatio || 1, 2);
+    var sc = qualityState ? qualityState.scale : 1.0;
+    var pr = basePR * sc;
+    if (qualityState && !cinemaMode && !(urlScale > 0)) {
+      var capPx = QUALITY_TIERS[qualityState.tier].maxPixels;
+      if (capPx > 0) {
+        var maxPr = Math.sqrt(capPx / Math.max(1, w * h));
+        if (pr > maxPr) pr = Math.max(0.5, maxPr);
+      }
+    }
+    if (qualityState) qualityState.pixelRatio = pr;
+    renderer.setPixelRatio(pr);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    resizeCinemaPost(w, h);
+    if (cinemaMode) resizeCinemaPost(w, h);
+    else resizePost();
+  }
+
+  function applyQualityTier(tierIdx, newScale) {
+    if (!qualityState) return;
+    var clampedTier = Math.max(0, Math.min(QUALITY_TIERS.length - 1, tierIdx));
+    var t = QUALITY_TIERS[clampedTier];
+    var prevPost = Boolean(post);
+    var wantPost = t.bloomLevels > 0;
+    var needPostRebuild = (
+      clampedTier !== qualityState.tier &&
+      (QUALITY_TIERS[qualityState.tier].msaa !== t.msaa || QUALITY_TIERS[qualityState.tier].bloomLevels !== t.bloomLevels)
+    );
+    var prevSh = qualityState.shadows;
+    qualityState.tier = clampedTier;
+    qualityState.shadows = t.shadowSize > 0;
+    qualityState.scale = Math.max(0.35, Math.min(t.maxScale, newScale !== undefined ? newScale : t.maxScale));
+    document.body.classList.toggle('perf-lite', clampedTier >= 2);
+
+    if (sunLightRef) {
+      var wantShadow = qualityState.shadows;
+      if (sunLightRef.castShadow !== wantShadow) {
+        sunLightRef.castShadow = wantShadow;
+      }
+      if (wantShadow && sunLightRef.shadow.mapSize.x !== t.shadowSize) {
+        sunLightRef.shadow.mapSize.set(t.shadowSize, t.shadowSize);
+        if (sunLightRef.shadow.map) {
+          sunLightRef.shadow.map.dispose();
+          sunLightRef.shadow.map = null;
+        }
+      }
+      if (wantShadow && !prevSh) renderer.shadowMap.needsUpdate = true;
+    }
+
+    if (post && post.compMat) {
+      post.compMat.uniforms.uCA.value = t.ca;
+      post.compMat.uniforms.uGrain.value = t.grain;
+    }
+
+    applyRenderSize();
+    if (wantPost !== prevPost || (wantPost && needPostRebuild)) {
+      if (wantPost) rebuildPost();
+      else disposePost();
+    }
+  }
+
+  function initQualityController() {
+    var gpuStr = window.JupiterWorld ? window.JupiterWorld.getGpuInfo() : '';
+    var initQ = computeInitialQuality(gpuStr);
+    var autoFlag = true;
+    var chosenTier = initQ.tier;
+    var chosenScale = initQ.scale;
+
+    if (urlQuality) {
+      var qMap = { ultra: 0, high: 1, medium: 2, low: 3 };
+      if (qMap[urlQuality] !== undefined) {
+        chosenTier = qMap[urlQuality];
+        chosenScale = QUALITY_TIERS[chosenTier].maxScale;
+        autoFlag = false;
+      }
+    } else {
+      try {
+        var saved = window.localStorage.getItem('jupiter.quality');
+        if (saved !== null) {
+          var parsed = parseInt(saved, 10);
+          if (!isNaN(parsed) && parsed >= 0 && parsed < QUALITY_TIERS.length) {
+            chosenTier = parsed;
+            chosenScale = QUALITY_TIERS[chosenTier].maxScale;
+            autoFlag = false;
+          }
+        }
+      } catch (e) {}
+    }
+
+    if (urlScale > 0) {
+      chosenScale = Math.max(0.35, Math.min(1.0, urlScale));
+      autoFlag = false;
+    }
+
+    var t = QUALITY_TIERS[chosenTier];
+    qualityState = {
+      auto: autoFlag,
+      tier: chosenTier,
+      startTier: initQ.startTier,
+      scale: chosenScale,
+      pixelRatio: Math.min(window.devicePixelRatio || 1, 2) * chosenScale,
+      shadows: t.shadowSize > 0,
+      fps: 60,
+      frames: 0,
+      accumSec: 0,
+      highWindows: 0,
+      lastChangeTime: 0,
+      lastRaiseTime: -10,
+      prevBeforeRaise: null,
+      failedCeiling: 1.0
+    };
+    document.body.classList.toggle('perf-lite', chosenTier >= 2);
+    if (sunLightRef) {
+      sunLightRef.castShadow = qualityState.shadows;
+      if (qualityState.shadows) sunLightRef.shadow.mapSize.set(t.shadowSize, t.shadowSize);
+    }
+  }
+
+  function tickQualityController(rawDt) {
+    if (!qualityState || document.hidden || rawDt > 0.25) return;
+    qualityState.frames++;
+    qualityState.accumSec += rawDt;
+    if (qualityState.accumSec < 1.0) return;
+
+    var fps = Math.round(qualityState.frames / qualityState.accumSec);
+    qualityState.fps = fps;
+    qualityState.frames = 0;
+    qualityState.accumSec = 0;
+
+    if (!qualityState.auto || cinemaMode || offlineRenderMode) return;
+    var now = simTime;
+    var minScaleFloor = ((window.innerWidth || 1280) * (window.innerHeight || 720) * Math.pow(Math.min(window.devicePixelRatio || 1, 2), 2)) > 4e6 ? 0.42 : 0.60;
+
+    if (fps < 48) {
+      qualityState.highWindows = 0;
+      if (qualityState.prevBeforeRaise && (now - qualityState.lastRaiseTime) <= 3.0) {
+        qualityState.failedCeiling = Math.min(qualityState.failedCeiling, qualityState.prevBeforeRaise.scale);
+        var back = qualityState.prevBeforeRaise;
+        qualityState.prevBeforeRaise = null;
+        qualityState.lastChangeTime = now;
+        applyQualityTier(back.tier, back.scale);
+        return;
+      }
+      if (now - qualityState.lastChangeTime > 1.5) {
+        qualityState.lastChangeTime = now;
+        if (qualityState.scale > minScaleFloor + 0.02) {
+          applyQualityTier(qualityState.tier, Math.max(minScaleFloor, qualityState.scale * 0.85));
+        } else if (qualityState.tier < QUALITY_TIERS.length - 1) {
+          applyQualityTier(qualityState.tier + 1, 0.72);
+        }
+      }
+    } else if (fps >= 58 && !camFlight.active) {
+      qualityState.highWindows++;
+      if (qualityState.highWindows >= 5 && (now - qualityState.lastChangeTime) > 6.0) {
+        var curT = QUALITY_TIERS[qualityState.tier];
+        var nextScale = Math.min(curT.maxScale, qualityState.scale * 1.10, qualityState.failedCeiling);
+        if (nextScale > qualityState.scale + 0.02) {
+          qualityState.prevBeforeRaise = { tier: qualityState.tier, scale: qualityState.scale };
+          qualityState.lastRaiseTime = now;
+          qualityState.lastChangeTime = now;
+          qualityState.highWindows = 0;
+          applyQualityTier(qualityState.tier, nextScale);
+        } else if (qualityState.tier > qualityState.startTier && qualityState.failedCeiling >= curT.maxScale - 0.02) {
+          qualityState.prevBeforeRaise = { tier: qualityState.tier, scale: qualityState.scale };
+          qualityState.lastRaiseTime = now;
+          qualityState.lastChangeTime = now;
+          qualityState.highWindows = 0;
+          applyQualityTier(qualityState.tier - 1, Math.min(QUALITY_TIERS[qualityState.tier - 1].maxScale, 0.85));
+        }
+      }
+    } else {
+      qualityState.highWindows = 0;
+    }
+  }
+
+  function resize() {
+    pendingResize = true;
+    applyRenderSize();
   }
 
   function renderFrame(ts) {
     rafId = null;
     if (!ready) return;
+    if (contextLost) {
+      lastTs = ts;
+      rafId = requestAnimationFrame(renderFrame);
+      return;
+    }
+    if (pendingResize) {
+      pendingResize = false;
+      applyRenderSize();
+    }
     if (!lastTs) lastTs = ts;
-    var dt = Math.min(0.05, (ts - lastTs) / 1000);
+    var rawDt = (ts - lastTs) / 1000;
+    var dt = Math.min(0.05, Math.max(0.0001, rawDt));
     lastTs = ts;
     simTime += dt;
 
-    if (renderPaused || offlineRenderMode) {
-      if (!offlineRenderMode) rafId = requestAnimationFrame(renderFrame);
+    if (stressMs > 0) {
+      var stressEnd = performance.now() + stressMs;
+      while (performance.now() < stressEnd) {}
+    }
+
+    if (renderPaused || offlineRenderMode || document.hidden) {
       return;
     }
+
+    tickQualityController(rawDt);
 
     if (introState === 'standby' || introState === 'playing') {
       if (cinemaMode && cinemaPost) {
         renderCinemaFrame(introRig.t, dt);
       } else {
         applyIntroAtTime(introRig.t, dt);
-        renderer.render(scene, camera);
+        renderMain();
       }
       rafId = requestAnimationFrame(renderFrame);
       return;
@@ -4312,7 +6411,7 @@
       var dep = layerRig.galileanDepart;
       for (var g = 0; g < galileanMeshes.length; g++) {
         var gm = galileanMeshes[g];
-        if (currentScene === 7 && galileanSpeedMult > 0 && app > 0.7 && dep < 0.05) {
+        if (currentScene === 6 && galileanSpeedMult > 0 && app > 0.7 && dep < 0.05) {
           gm.angle += gm.spec.speed * dt * 0.14 * galileanSpeedMult;
         }
         var ox = Math.cos(gm.angle) * gm.spec.dist;
@@ -4348,24 +6447,13 @@
         gm.mesh.rotation.y += dt * 0.25;
       }
 
-      if (currentScene === 7 && app > 0.85 && dep < 0.05) {
-        var ioA = galileanMeshes[0].angle;
-        var euA = galileanMeshes[1].angle;
-        var aligned = Math.abs(Math.sin((ioA - euA) * 0.5)) < 0.18;
-        laplaceLine.material.opacity = (aligned ? 0.65 : 0.0) * layerRig.galileanAlpha;
-        if (aligned) {
-          var posL = laplaceLine.geometry.attributes.position.array;
-          posL[3] = Math.cos(euA) * 29;
-          posL[5] = Math.sin(euA) * 29;
-          laplaceLine.geometry.attributes.position.needsUpdate = true;
-        }
-      } else {
+      if (laplaceLine) {
         laplaceLine.material.opacity = 0;
       }
     }
 
-    // 2. Curved orbital live camera lock on Galilean moons (Shots 7 & 9)
-    if (currentScene === 7 || currentScene === 9) {
+    // 2. Curved orbital live camera lock on Galilean moons (Shots 6 & 8)
+    if (currentScene === 6 || currentScene === 8) {
       var livePose = computeMoonCamPose(trackedMoonIdx);
       if (livePose) {
         var b = moonBlend.t;
@@ -4393,60 +6481,65 @@
           camBankRoll = 0;
         }
       }
-      if (europaCutawayGroup && currentScene === 9) {
+      if (europaCutawayGroup && currentScene === 8) {
         var euItem = galileanMeshes[1];
         europaCutawayGroup.rotation.y = Math.atan2(Math.cos(euItem.angle), Math.sin(euItem.angle)) + Math.PI * 0.25;
       }
     }
 
-    // 3. 4-Act Continuous Comet Shield Camera vs Hybrid Rig Camera
-    smoothMx += (mouseNx - smoothMx) * 0.05;
-    smoothMy += (mouseNy - smoothMy) * 0.05;
-    var targetDrift = (currentScene === 0 || currentScene === 7 || currentScene === 9 || shieldMovie.active || camFlight.active) ? 0.14 : 1.0;
-    smoothDriftScale += (targetDrift - smoothDriftScale) * 0.04;
-    var breatheX = Math.sin(simTime * 0.24) * 0.50 * smoothDriftScale;
-    var breatheY = Math.cos(simTime * 0.19) * 0.24 * smoothDriftScale;
-    var breatheZ = Math.sin(simTime * 0.16) * 0.32 * smoothDriftScale;
+    // 3. 4-Act Continuous Comet Shield Camera vs Hybrid Rig Camera (frame-rate independent SmoothDamp + multi-sine idle)
+    var mEase = 1 - Math.exp(-dt * 3.2);
+    smoothMx += (mouseNx - smoothMx) * mEase;
+    smoothMy += (mouseNy - smoothMy) * mEase;
+    var targetDrift = (currentScene === 0 || currentScene === 6 || currentScene === 8 || shieldMovie.active || camFlight.active) ? 0.14 : 1.0;
+    smoothDriftScale += (targetDrift - smoothDriftScale) * (1 - Math.exp(-dt * 2.4));
+
+    var bx = (Math.sin(simTime * 0.21) * 0.36 + Math.sin(simTime * 0.53 + 1.3) * 0.12) * smoothDriftScale;
+    var by = (Math.sin(simTime * 0.17 + 0.7) * 0.20 + Math.sin(simTime * 0.41 + 2.1) * 0.07) * smoothDriftScale;
+    var bz = Math.sin(simTime * 0.13 + 2.4) * 0.26 * smoothDriftScale;
+    var bRoll = (Math.sin(simTime * 0.19 + 0.4) * 0.0016 + Math.sin(simTime * 0.47) * 0.0006) * smoothDriftScale;
+    var bFov = Math.sin(simTime * 0.11 + 1.0) * 0.18 * smoothDriftScale;
 
     camera.up.set(0, 1, 0);
-    if (currentScene === 10 && currentStep === 4 && (shieldMovie.active || shieldMovie.u < 0.999)) {
+    if (currentScene === 9 && currentStep === 4 && (shieldMovie.active || shieldMovie.u < 0.999)) {
       var mu = shieldMovie.u;
-      var cState = evalCometState(mu);
-      var upV = new THREE.Vector3(0, 1, 0);
-      var rightV = new THREE.Vector3().crossVectors(cState.tan, upV).normalize();
+      var cState = evalCometState(mu, cometStA);
+      tmpRightV.crossVectors(cState.tan, tmpUpV);
+      if (tmpRightV.lengthSq() < 1e-6) tmpRightV.set(1, 0, 0);
+      tmpRightV.normalize();
 
       // Act 1 (0..0.32): Close dynamic chase behind & right-above blazing meteor, looking straight past it toward Earth
-      var chasePos = cState.pos.clone().addScaledVector(cState.tan, -12.5).addScaledVector(rightV, 3.8).add(new THREE.Vector3(0, 2.0, 0));
-      var chaseLook = cState.pos.clone().lerp(EARTH_TARGET_POS, 0.28);
+      tmpChasePos.copy(cState.pos).addScaledVector(cState.tan, -12.5).addScaledVector(tmpRightV, 3.8);
+      tmpChasePos.y += 2.0;
+      tmpChaseLook.copy(cState.pos).lerp(EARTH_TARGET_POS, 0.28);
 
       // Act 2 (0.28..0.58): Wide orbital crane behind deflection curve keeping Meteor, Jupiter & Earth ALL clearly inside frame
-      var widePos = new THREE.Vector3(-2.0, 11.5, 90.0);
-      var wideLook = cState.pos.clone().lerp(new THREE.Vector3(7.0, -1.5, 10.0), 0.38);
+      tmpWideLook.copy(cState.pos).lerp(WIDE_LOOK_TGT, 0.38);
 
       // Act 3 (0.58..0.86): Dramatic close-up onto Jupiter's southern impact site keeping full globe inside 16:9
       var impDrift = smootherstep(0.72, 0.86, mu);
-      var impPos = new THREE.Vector3(4.5 + impDrift * 1.4, 0.8 - impDrift * 0.3, 39.5 - impDrift * 2.2);
-      var impLook = new THREE.Vector3(-1.0, -1.8, 3.0);
+      tmpImpPos.set(4.5 + impDrift * 1.4, 0.8 - impDrift * 0.3, 39.5 - impDrift * 2.2);
 
       // Act 4 (0.86..1.00): Clean final rest pose (Jupiter big on left, pure starfield behind right HUD!)
-      var endPose = getShotTarget(10, 4);
-      var endPos = new THREE.Vector3(endPose.px, endPose.py, endPose.pz);
-      var endLook = new THREE.Vector3(endPose.tx, endPose.ty, endPose.tz);
+      if (!shieldEndPose) {
+        var sep = getShotTarget(9, 4);
+        shieldEndPose = { pos: new THREE.Vector3(sep.px, sep.py, sep.pz), look: new THREE.Vector3(sep.tx, sep.ty, sep.tz) };
+      }
 
       var wWide = smootherstep(0.26, 0.54, mu);
       var wImp = smootherstep(0.56, 0.73, mu);
       var wEnd = smootherstep(0.86, 1.00, mu);
 
-      var finalPos = chasePos.clone().lerp(widePos, wWide);
-      finalPos.z += Math.sin(wWide * Math.PI) * 15.0;
-      finalPos.y += Math.sin(wWide * Math.PI) * 2.4;
-      var finalLook = chaseLook.clone().lerp(wideLook, wWide);
+      tmpFinalPos.copy(tmpChasePos).lerp(WIDE_POS, wWide);
+      tmpFinalPos.z += Math.sin(wWide * Math.PI) * 15.0;
+      tmpFinalPos.y += Math.sin(wWide * Math.PI) * 2.4;
+      tmpFinalLook.copy(tmpChaseLook).lerp(tmpWideLook, wWide);
 
-      finalPos.lerp(impPos, wImp);
-      finalLook.lerp(impLook, wImp);
+      tmpFinalPos.lerp(tmpImpPos, wImp);
+      tmpFinalLook.lerp(IMP_LOOK, wImp);
 
-      finalPos.lerp(endPos, wEnd);
-      finalLook.lerp(endLook, wEnd);
+      tmpFinalPos.lerp(shieldEndPose.pos, wEnd);
+      tmpFinalLook.lerp(shieldEndPose.look, wEnd);
 
       var finalFov = 45 - 2 * wWide - 3 * wImp;
       var shakeAmt = mu < 0.32 ? 0.032 : (mu < 0.715 ? 0.014 * (1 - wWide) : (mu < 0.785 ? (1 - (mu - 0.715) / 0.07) * 0.22 : 0));
@@ -4454,41 +6547,162 @@
       var shY = Math.cos(simTime * 33.0) * shakeAmt;
       camBankRoll = Math.sin(wWide * Math.PI) * 0.016;
 
-      camRig.px = finalPos.x; camRig.py = finalPos.y; camRig.pz = finalPos.z;
-      camRig.tx = finalLook.x; camRig.ty = finalLook.y; camRig.tz = finalLook.z;
+      camRig.px = tmpFinalPos.x; camRig.py = tmpFinalPos.y; camRig.pz = tmpFinalPos.z;
+      camRig.tx = tmpFinalLook.x; camRig.ty = tmpFinalLook.y; camRig.tz = tmpFinalLook.z;
       camRig.fov = finalFov;
 
-      camera.position.set(finalPos.x + shX, finalPos.y + shY, finalPos.z);
-      camera.lookAt(finalLook);
+      if (!camSm.init) {
+        camSm.pos.copy(tmpFinalPos);
+        camSm.look.copy(tmpFinalLook);
+        camSm.vel.set(0, 0, 0);
+        camSm.lookVel.set(0, 0, 0);
+        camSm.fov = finalFov;
+        camSm.fovVel = 0;
+        camSm.init = true;
+      } else {
+        smoothDampV(camSm.pos, camSm.vel, tmpFinalPos, 0.10, dt);
+        smoothDampV(camSm.look, camSm.lookVel, tmpFinalLook, 0.10, dt);
+        camSm.fov = smoothDampScalar(camSm.fov, camSm, 'fovVel', finalFov, 0.12, dt);
+      }
+
+      camera.position.set(camSm.pos.x + shX, camSm.pos.y + shY, camSm.pos.z);
+      camera.lookAt(camSm.look);
       if (Math.abs(camBankRoll) > 0.0001) camera.rotateZ(camBankRoll);
-      if (Math.abs(camera.fov - finalFov) > 0.05) {
-        camera.fov = finalFov;
+      if (Math.abs(camera.fov - camSm.fov) > 0.01) {
+        camera.fov = camSm.fov;
         camera.updateProjectionMatrix();
       }
     } else {
-      camera.position.set(
-        camRig.px + smoothMx * 0.65 + breatheX,
-        camRig.py + smoothMy * 0.40 + breatheY + camRig.arcY,
-        camRig.pz + breatheZ + camRig.arcZ
-      );
-      camera.lookAt(camRig.tx, camRig.ty, camRig.tz);
-      if (Math.abs(camBankRoll) > 0.0001) camera.rotateZ(camBankRoll);
-      if (Math.abs(camera.fov - camRig.fov) > 0.05) {
-        camera.fov = camRig.fov;
+      tmpFinalPos.set(camRig.px, camRig.py + camRig.arcY, camRig.pz + camRig.arcZ);
+      tmpFinalLook.set(camRig.tx, camRig.ty, camRig.tz);
+
+      if (!camSm.init) {
+        camSm.pos.copy(tmpFinalPos);
+        camSm.look.copy(tmpFinalLook);
+        camSm.vel.set(0, 0, 0);
+        camSm.lookVel.set(0, 0, 0);
+        camSm.fov = camRig.fov;
+        camSm.fovVel = 0;
+        camSm.init = true;
+      } else {
+        smoothDampV(camSm.pos, camSm.vel, tmpFinalPos, 0.16, dt);
+        smoothDampV(camSm.look, camSm.lookVel, tmpFinalLook, 0.16, dt);
+        camSm.fov = smoothDampScalar(camSm.fov, camSm, 'fovVel', camRig.fov, 0.20, dt);
+      }
+
+      // Camera-basis parallax + subtle idle motion
+      tmpV1.subVectors(camSm.look, camSm.pos);
+      if (tmpV1.lengthSq() < 1e-6) tmpV1.set(0, 0, -1);
+      tmpV1.normalize();
+      tmpRightV.crossVectors(tmpV1, tmpUpV);
+      if (tmpRightV.lengthSq() < 1e-6) tmpRightV.set(1, 0, 0);
+      tmpRightV.normalize();
+      tmpV2.crossVectors(tmpRightV, tmpV1).normalize();
+
+      var par = 0.6 + 0.4 * smoothDriftScale;
+      camera.position.copy(camSm.pos)
+        .addScaledVector(tmpRightV, smoothMx * 0.65 * par)
+        .addScaledVector(tmpV2, smoothMy * 0.40 * par);
+      camera.position.x += bx;
+      camera.position.y += by;
+      camera.position.z += bz;
+
+      tmpV3.copy(camSm.look)
+        .addScaledVector(tmpRightV, smoothMx * 0.15 * par)
+        .addScaledVector(tmpV2, smoothMy * 0.10 * par);
+      camera.lookAt(tmpV3);
+
+      var totalRoll = camBankRoll + bRoll;
+      if (Math.abs(totalRoll) > 0.00005) camera.rotateZ(totalRoll);
+      var targetFov = camSm.fov + bFov;
+      if (Math.abs(camera.fov - targetFov) > 0.01) {
+        camera.fov = targetFov;
         camera.updateProjectionMatrix();
       }
     }
 
-    // 4. Sync sun uniforms across lights, filmic shaders, solar shader & JIRAM thermal
-    var sunLight = scene.getObjectByName('sunLight');
-    if (sunLight) {
-      sunLight.position.set(camRig.sunX, camRig.sunY, camRig.sunZ);
-      sunLight.intensity = camRig.sunInt * (highContrastMode ? 1.15 : 1.0);
+    // 4. Sync 3-point cinema lighting, dynamic cutaway shadows, Fresnel atmospheres, shaders & Galilean transit shadows
+    tmpV4.set(camRig.sunX, camRig.sunY, camRig.sunZ);
+    if (tmpV4.lengthSq() < 1e-6) tmpV4.set(0, 1, 0);
+    tmpV4.normalize();
+
+    if (sunLightRef) {
+      var focusHalf = 14.0;
+      if (layerRig.europaOpen > 0.01 && galileanMeshes[1]) {
+        galileanMeshes[1].holder.getWorldPosition(tmpV5);
+        focusHalf = 2.4;
+      } else if (layerRig.cutawayOpen > 0.01 && jupiterGroup) {
+        tmpV5.copy(jupiterGroup.position);
+        focusHalf = 13.5;
+      } else {
+        tmpV5.set(0, 0, 0);
+        focusHalf = 14.0;
+      }
+      sunLightRef.position.copy(tmpV5).addScaledVector(tmpV4, 60.0);
+      sunLightRef.target.position.copy(tmpV5);
+      sunLightRef.target.updateMatrixWorld();
+      if (Math.abs(sunLightRef.shadow.camera.right - focusHalf) > 0.05) {
+        sunLightRef.shadow.camera.left = -focusHalf;
+        sunLightRef.shadow.camera.right = focusHalf;
+        sunLightRef.shadow.camera.top = focusHalf;
+        sunLightRef.shadow.camera.bottom = -focusHalf;
+        sunLightRef.shadow.camera.updateProjectionMatrix();
+      }
+      sunLightRef.intensity = camRig.sunInt * (highContrastMode ? 1.15 : 1.0);
+      renderer.shadowMap.needsUpdate = Boolean(qualityState && qualityState.shadows && (layerRig.cutawayOpen > 0.01 || layerRig.europaOpen > 0.01));
     }
+
+    if (fillLight && rimLight) {
+      tmpV1.subVectors(camSm.look, camSm.pos);
+      if (tmpV1.lengthSq() < 1e-6) tmpV1.set(0, 0, -1);
+      tmpV1.normalize();
+      tmpRightV.crossVectors(tmpV1, tmpUpV);
+      if (tmpRightV.lengthSq() < 1e-6) tmpRightV.set(1, 0, 0);
+      tmpRightV.normalize();
+      tmpV2.copy(tmpV1).negate();
+      var fillSide = tmpV4.dot(tmpRightV) >= 0 ? -1 : 1;
+
+      fillLight.position.copy(camSm.look)
+        .addScaledVector(tmpRightV, fillSide * 40.0)
+        .addScaledVector(tmpV2, 30.0)
+        .addScaledVector(tmpUpV, -10.0);
+      fillLight.target.position.copy(camSm.look);
+      fillLight.target.updateMatrixWorld();
+
+      rimLight.position.copy(camSm.look)
+        .addScaledVector(tmpV2, -45.0)
+        .addScaledVector(tmpUpV, 14.0)
+        .addScaledVector(tmpRightV, -fillSide * 10.0);
+      rimLight.target.position.copy(camSm.look);
+      rimLight.target.updateMatrixWorld();
+    }
+
+    for (var am = 0; am < atmoMats.length; am++) {
+      atmoMats[am].uniforms.uSunDir.value.copy(tmpV4);
+    }
+
+    // Analytical Galilean moon transit shadows on Jupiter
+    if (galileanGroup && galileanGroup.visible && layerRig.galileanAlpha > 0.05) {
+      galileanGroup.updateMatrixWorld(false);
+      for (var gmIdx = 0; gmIdx < 4; gmIdx++) {
+        var gmItem = galileanMeshes[gmIdx];
+        if (gmItem && gmItem.holder.visible) {
+          gmItem.holder.getWorldPosition(tmpV6);
+          moonShadowUniform[gmIdx].set(tmpV6.x, tmpV6.y, tmpV6.z, gmItem.spec.r * gmItem.holder.scale.x);
+        } else {
+          moonShadowUniform[gmIdx].set(0, 0, 0, 0);
+        }
+      }
+    } else {
+      for (var gmClr = 0; gmClr < 4; gmClr++) {
+        moonShadowUniform[gmClr].w = 0;
+      }
+    }
+
     var boostVal = highContrastMode ? 1.18 : 1.0;
     for (var sm = 0; sm < jupiterShaderMats.length; sm++) {
       var u = jupiterShaderMats[sm].uniforms;
-      u.uSunDir.value.set(camRig.sunX, camRig.sunY, camRig.sunZ).normalize();
+      u.uSunDir.value.copy(tmpV4);
       u.uSunInt.value = camRig.sunInt;
       u.uBoost.value = boostVal;
       u.uThermal.value = camRig.thermalInt;
@@ -4506,11 +6720,114 @@
       titleMesh.visible = camRig.titleAlpha > 0.005;
     }
 
-    // 5. Real mutual Sun-Jupiter Barycenter Orbit (strictly returns to (0,0,0) / SUN_POS & scale 1.0 when baryAlpha == 0!)
+    // 5. Real mutual Sun-Jupiter Barycenter Orbit + Cosmic Mass Scale (Slide 2 Tab 2)
+    var sa = layerRig.scaleAlpha;
+    var st = scaleMovie.t;
+    if (massScaleGroup) {
+      massScaleGroup.visible = sa > 0.005;
+      if (massScaleGroup.visible) {
+        massScaleGroup.scale.setScalar(0.90 + 0.10 * sa);
+        massScaleGroup.position.set(-2.8, -4.6 - (1.0 - sa) * 2.2, 0);
+        if (scalePointLightA) { scalePointLightA.visible = true; scalePointLightA.intensity = 1.35 * sa; }
+        if (scalePointLightB) { scalePointLightB.visible = true; scalePointLightB.intensity = 0.55 * sa; }
+
+        for (var dmi = 0; dmi < scaleDynamicMats.length; dmi++) {
+          scaleDynamicMats[dmi].mat.opacity = scaleDynamicMats[dmi].base * sa;
+        }
+
+        // Update 7 left planets (real 1:1 proportions, dropT = 0.65..2.22s)
+        var leftLoad = 0;
+        var leftHitImpulse = 0;
+        var replayHide = scaleFromPan && st < 0.30;
+        for (var spi = 0; spi < scalePlanets.length; spi++) {
+          var spObj = scalePlanets[spi];
+          var dp = replayHide ? 0 : Math.max(0, Math.min(1, (st - spObj.dropT) / 0.50));
+          var landedT = st - (spObj.dropT + 0.50);
+          var fallH = dp < 1.0 ? Math.pow(1.0 - dp, 2.2) * 14.5 : 0.0;
+          var bounce = (!replayHide && landedT > 0 && landedT < 0.72)
+            ? Math.abs(Math.sin(landedT * 10.5)) * Math.exp(-landedT * 4.5) * 0.45
+            : 0.0;
+          var jupKick = (st > 3.72 && st < 4.50)
+            ? Math.sin((st - 3.72) * 8.0) * Math.exp(-(st - 3.72) * 3.8) * 0.38
+            : 0.0;
+          spObj.group.visible = dp > 0.01;
+          spObj.group.position.y = spObj.baseY + fallH + bounce + Math.max(0, jupKick);
+          spObj.group.scale.setScalar(dp < 0.18 ? (0.30 + 0.70 * (dp / 0.18)) : 1.0);
+          spObj.mesh.rotation.y += dt * (0.28 + spi * 0.04);
+          if (spObj.mat && spObj.mat.uniforms && spObj.mat.uniforms.uFade) {
+            spObj.mat.uniforms.uFade.value = sa;
+          }
+          if (spObj.ringMat && spObj.ringMat.uniforms && spObj.ringMat.uniforms.uGate) {
+            spObj.ringMat.uniforms.uGate.value = sa;
+          }
+          if (spObj.tinyMat) {
+            spObj.tinyMat.opacity = (dp > 0.85 ? ((dp - 0.85) / 0.15) * 0.55 : 0) * sa;
+          }
+          if (dp >= 1.0) leftLoad += spObj.weight;
+          else if (dp > 0.85) leftLoad += spObj.weight * ((dp - 0.85) / 0.15);
+          if (!replayHide && landedT >= 0 && landedT < 0.45) {
+            leftHitImpulse = Math.max(leftHitImpulse, Math.sin((landedT / 0.45) * Math.PI) * 0.028);
+          }
+        }
+
+        // Beam physics: +0.25 rad (left heavy) -> damped slam at st >= 3.72 to -0.34 rad (right Jupiter 2.5x heavier!)
+        var resetBias = (scaleFromPan && st < 0.55) ? (-0.34 * (1.0 - smootherstep(0.0, 0.52, st))) : 0.0;
+        var leftTilt = resetBias + leftLoad * 0.25 + leftHitImpulse;
+        var beamAng = leftTilt;
+        if (st >= 3.72) {
+          var dtJ = st - 3.72;
+          var reach = 1.0 - Math.exp(-dtJ * 3.8) * (Math.cos(dtJ * 5.6) + 0.24 * Math.sin(dtJ * 5.6));
+          beamAng = leftTilt + (-0.34 - leftTilt) * reach;
+        }
+        if (st > 4.95) {
+          beamAng += Math.sin(simTime * 1.35) * 0.006;
+        }
+        scaleBeamGroup.rotation.z = beamAng;
+        scaleLeftPan.rotation.z = -beamAng;
+        scaleRightPan.rotation.z = -beamAng;
+        if (scalePointerPivot) scalePointerPivot.rotation.z = beamAng;
+
+        // Track exact right-pan Jupiter anchor in world space AFTER beam & pan rotations!
+        massScaleGroup.updateMatrixWorld(true);
+        if (scaleRightJupAnchor) scaleRightJupAnchor.getWorldPosition(tmpScaleJupPos);
+
+        // Impact shockwave rings
+        if (scaleRightWave) {
+          var rwT = st - 3.72;
+          if (rwT > 0 && rwT < 0.90) {
+            var rwP = rwT / 0.90;
+            scaleRightWave.visible = true;
+            scaleRightWave.scale.setScalar(1.0 + rwP * 1.35);
+            scaleRightWave.material.opacity = (1.0 - rwP) * 0.85 * sa;
+          } else {
+            scaleRightWave.visible = false;
+          }
+        }
+        if (scaleLeftWave) {
+          var lwAct = leftHitImpulse > 0.002;
+          scaleLeftWave.visible = lwAct;
+          if (lwAct) {
+            scaleLeftWave.scale.setScalar(1.0 + (leftHitImpulse / 0.028) * 0.55);
+            scaleLeftWave.material.opacity = (leftHitImpulse / 0.028) * 0.65 * sa;
+          }
+        }
+        if (scaleVerdictMat && scaleVerdictMesh) {
+          var vOp = smootherstep(4.05, 4.60, st);
+          scaleVerdictMesh.visible = vOp > 0.01;
+          scaleVerdictMat.opacity = vOp * sa;
+          scaleVerdictMesh.scale.setScalar(0.86 + 0.14 * vOp);
+        }
+      } else {
+        if (scalePointLightA) { scalePointLightA.visible = false; scalePointLightA.intensity = 0; }
+        if (scalePointLightB) { scalePointLightB.visible = false; scalePointLightB.intensity = 0; }
+      }
+    }
+
+    // Continuous ONE Hero Jupiter (NEVER disappears!)
     jupiterGroup.visible = true;
     var ba = layerRig.baryAlpha;
     if (ba > 0.005) {
-      if (currentScene === 10 && currentStep === 0) {
+      if (currentScene === 9 && currentStep === 0) {
         baryOrbitAngle += dt * 0.62;
       }
       var baseA = Math.atan2(-BARY_PIVOT.z, -BARY_PIVOT.x);
@@ -4547,10 +6864,47 @@
         baryAxisLine.geometry.attributes.position.needsUpdate = true;
         baryAxisLine.material.opacity = 0.48 * ba;
       }
+    } else if (sa > 0.005) {
+      var hoverY = Math.max(tmpScaleJupPos.y + 3.6, 5.8) + Math.sin(simTime * 2.2) * 0.14;
+      tmpScaleHoverPos.set(tmpScaleJupPos.x, hoverY, tmpScaleJupPos.z);
+
+      var scalePosX, scalePosY, scalePosZ;
+      if (scaleFromPan && st < 0.55) {
+        var lift = smootherstep(0.0, 0.55, st);
+        scalePosX = tmpScaleJupPos.x + (tmpScaleHoverPos.x - tmpScaleJupPos.x) * lift;
+        scalePosY = tmpScaleJupPos.y + (tmpScaleHoverPos.y - tmpScaleJupPos.y) * lift;
+        scalePosZ = tmpScaleJupPos.z + (tmpScaleHoverPos.z - tmpScaleJupPos.z) * lift;
+      } else if (st < 3.10) {
+        scalePosX = tmpScaleHoverPos.x;
+        scalePosY = tmpScaleHoverPos.y;
+        scalePosZ = tmpScaleHoverPos.z;
+      } else if (st < 3.72) {
+        var dpJ = (st - 3.10) / 0.62;
+        var dropEase = Math.pow(dpJ, 2.25);
+        scalePosX = tmpScaleHoverPos.x + (tmpScaleJupPos.x - tmpScaleHoverPos.x) * dropEase;
+        scalePosY = tmpScaleHoverPos.y + (tmpScaleJupPos.y - tmpScaleHoverPos.y) * dropEase;
+        scalePosZ = tmpScaleHoverPos.z + (tmpScaleJupPos.z - tmpScaleHoverPos.z) * dropEase;
+      } else {
+        var jImpactT = st - 3.72;
+        var jBounce = (jImpactT > 0 && jImpactT < 0.62)
+          ? Math.abs(Math.sin(jImpactT * 10.5)) * Math.exp(-jImpactT * 6.0) * 0.24
+          : 0.0;
+        scalePosX = tmpScaleJupPos.x;
+        scalePosY = tmpScaleJupPos.y + jBounce;
+        scalePosZ = tmpScaleJupPos.z;
+      }
+
+      var sBlend = smootherstep(0.0, 1.0, sa);
+      var arcZ = Math.sin(sBlend * Math.PI) * 1.8;
+      jupiterGroup.position.set(scalePosX * sBlend, scalePosY * sBlend, scalePosZ * sBlend + arcZ);
+      jupiterGroup.scale.setScalar(1.0 + (SCALE_JUP_FACTOR - 1.0) * sBlend);
+      if (jupiterHalo) jupiterHalo.material.opacity = 0.26 - 0.11 * sBlend;
+      if (baryOverlayGroup) baryOverlayGroup.visible = false;
     } else {
       baryOrbitAngle = 0;
       jupiterGroup.position.set(0, 0, 0);
       jupiterGroup.scale.setScalar(1.0);
+      if (jupiterHalo) jupiterHalo.material.opacity = 0.26;
       if (sunGroup) {
         sunGroup.position.set(SUN_POS.x, SUN_POS.y, SUN_POS.z);
         sunGroup.scale.setScalar(1.0);
@@ -4564,7 +6918,7 @@
 
     // SL9 dark impact scars on Jupiter's southern belt (fade in cleanly beneath the fireball plume!)
     if (sl9ScarsGroup) {
-      var impactReveal = (currentScene === 10 && currentStep === 4)
+      var impactReveal = (currentScene === 9 && currentStep === 4)
         ? Math.max(0, Math.min(1, (shieldMovie.u - 0.74) / 0.10))
         : 1;
       var scAlpha = layerRig.sl9Alpha * impactReveal;
@@ -4785,57 +7139,82 @@
       }
     }
 
-    // Slide 11 Tab 3: Incoming 1x Solar rays vs Outgoing 1.67x wavy red-orange Heat Arrows
+    // Slide 10 Tab 3: Incoming 1x Solar rays vs Outgoing 1.67x rich radiant heat waves & rings (strictly inside frame!)
     if (heatFlowGroup) {
       heatFlowGroup.visible = layerRig.heatAlpha > 0.005;
       if (heatFlowGroup.visible) {
         var ha = layerRig.heatAlpha;
+        if (heatAuraSprite) {
+          var auraPulse = 1.0 + Math.sin(simTime * 2.1) * 0.035;
+          heatAuraSprite.scale.set(29.0 * auraPulse, 27.5 * auraPulse, 1);
+          heatAuraSprite.material.opacity = (0.55 + Math.sin(simTime * 2.1) * 0.12) * ha;
+        }
+        for (var wi = 0; wi < heatWaveRings.length; wi++) {
+          var wrObj = heatWaveRings[wi];
+          var wProg = (simTime * 0.34 + wrObj.phase) % 1.0;
+          var wSc = 1.0 + wProg * 0.34;
+          wrObj.mesh.scale.set(wSc, wSc * 0.935, 1);
+          wrObj.mat.opacity = Math.sin(wProg * Math.PI) * 0.42 * ha;
+        }
         for (var hri = 0; hri < heatRays.length; hri++) {
           var hrObj = heatRays[hri];
-          hrObj.line.material.opacity = 0.58 * ha;
-          hrObj.coneMat.opacity = 0.85 * ha;
-          var hp = (simTime * 0.65 + hrObj.phase) % 1.0;
+          hrObj.line.material.opacity = 0.46 * ha;
+          hrObj.coneMat.opacity = 0.88 * ha;
+          var hp = (simTime * 0.62 + hrObj.phase) % 1.0;
           hrObj.bead.position.lerpVectors(hrObj.start, hrObj.end, hp);
           hrObj.bead.material.opacity = Math.sin(hp * Math.PI) * 0.95 * ha;
         }
         for (var hoi = 0; hoi < heatOutArrows.length; hoi++) {
           var arObj = heatOutArrows[hoi];
           var arrPos = arObj.line.geometry.attributes.position.array;
+          var glowArr = arObj.glowLine ? arObj.glowLine.geometry.attributes.position.array : null;
           var tipWaveOff = 0;
-          for (var segI = 0; segI <= 18; segI++) {
-            var fs = segI / 18;
-            var rSeg = 10.35 + fs * 4.55;
-            var wv = Math.sin(fs * Math.PI * 3.0 - simTime * 4.6 + arObj.phase) * 0.26 * fs;
-            if (segI === 18) tipWaveOff = wv;
-            arrPos[segI * 3] = arObj.dir.x * rSeg + arObj.perp.x * wv;
-            arrPos[segI * 3 + 1] = arObj.dir.y * rSeg * 0.935 + arObj.perp.y * wv;
-            arrPos[segI * 3 + 2] = arObj.dir.z * rSeg;
+          for (var segI = 0; segI <= 20; segI++) {
+            var fs = segI / 20;
+            var rSeg = arObj.rInner + fs * arObj.rSpan;
+            var wv = Math.sin(fs * Math.PI * 2.5 - simTime * 4.2 + arObj.phase) * 0.22 * fs;
+            if (segI === 20) tipWaveOff = wv;
+            var pxW = arObj.dir.x * rSeg + arObj.perp.x * wv;
+            var pyW = arObj.dir.y * rSeg * 0.935 + arObj.perp.y * wv;
+            var pzW = arObj.dir.z * rSeg;
+            arrPos[segI * 3] = pxW;
+            arrPos[segI * 3 + 1] = pyW;
+            arrPos[segI * 3 + 2] = pzW;
+            if (glowArr) {
+              glowArr[segI * 3] = pxW;
+              glowArr[segI * 3 + 1] = pyW;
+              glowArr[segI * 3 + 2] = pzW;
+            }
           }
           arObj.line.geometry.attributes.position.needsUpdate = true;
-          arObj.line.material.opacity = 0.88 * ha;
+          arObj.line.material.opacity = 0.90 * ha;
+          if (arObj.glowLine) {
+            arObj.glowLine.geometry.attributes.position.needsUpdate = true;
+            arObj.glowLine.material.opacity = 0.65 * ha;
+          }
           arObj.cone.position.set(
-            arObj.dir.x * 15.05 + arObj.perp.x * tipWaveOff,
-            arObj.dir.y * 15.05 * 0.935 + arObj.perp.y * tipWaveOff,
-            arObj.dir.z * 15.05
+            arObj.dir.x * arObj.tipRad + arObj.perp.x * tipWaveOff,
+            arObj.dir.y * arObj.tipRad * 0.935 + arObj.perp.y * tipWaveOff,
+            arObj.dir.z * arObj.tipRad
           );
           arObj.coneMat.opacity = 0.95 * ha;
           if (arObj.pulse) {
-            var pFrac = (simTime * 0.55 + arObj.phase) % 1.0;
-            var rP = 10.35 + pFrac * 4.55;
-            var pWv = Math.sin(pFrac * Math.PI * 3.0 - simTime * 4.6 + arObj.phase) * 0.26 * pFrac;
+            var pFrac = (simTime * 0.52 + arObj.phase) % 1.0;
+            var rP = arObj.rInner + pFrac * arObj.rSpan;
+            var pWv = Math.sin(pFrac * Math.PI * 2.5 - simTime * 4.2 + arObj.phase) * 0.22 * pFrac;
             arObj.pulse.position.set(
               arObj.dir.x * rP + arObj.perp.x * pWv,
               arObj.dir.y * rP * 0.935 + arObj.perp.y * pWv,
               arObj.dir.z * rP
             );
-            arObj.pulse.material.opacity = Math.sin(pFrac * Math.PI) * 0.92 * ha;
+            arObj.pulse.material.opacity = Math.sin(pFrac * Math.PI) * 0.95 * ha;
           }
         }
         if (heatEmberPositions) {
           for (var hei = 0; hei < heatEmberSeeds.length; hei++) {
             var hsSeed = heatEmberSeeds[hei];
             var ep = (simTime * hsSeed.speed + hsSeed.phase) % 1.0;
-            var er = 10.2 + ep * 7.2;
+            var er = 10.1 + ep * 3.7;
             heatEmberPositions[hei * 3] = hsSeed.dx * er;
             heatEmberPositions[hei * 3 + 1] = hsSeed.dy * er;
             heatEmberPositions[hei * 3 + 2] = hsSeed.dz * er;
@@ -4883,8 +7262,8 @@
           if (shieldEarthAtmo) shieldEarthAtmo.material.opacity = 0.28 * earthVisFade * sha;
         }
 
-        var stComet = evalCometState(su);
-        var dangerStartSt = evalCometState(Math.min(su, 0.36));
+        var stComet = evalCometState(su, cometStB);
+        var dangerStartSt = evalCometState(Math.min(su, 0.36), cometStC);
         var dArr = dangerPathLine.geometry.attributes.position.array;
         for (var dpi = 0; dpi <= 64; dpi++) {
           var df = dpi / 64;
@@ -4913,7 +7292,7 @@
           var comaPulse = 5.0 + Math.sin(simTime * 18.0) * 0.55;
           cometComaSprite.scale.set(comaPulse, comaPulse, 1);
 
-          var backTan = stComet.tan.clone().negate();
+          tmpBackTan.copy(stComet.tan).negate();
           for (var tsk = 0; tsk < cometTailSprites.length; tsk++) {
             var tsItem = cometTailSprites[tsk];
             var tf = tsItem.frac;
@@ -4921,9 +7300,9 @@
             var waveA = Math.sin(simTime * 8.5 - tf * 6.0 + tsk) * (0.14 + tf * 0.42);
             var waveB = Math.cos(simTime * 7.2 - tf * 5.2 + tsk) * (0.10 + tf * 0.34);
             tsItem.sprite.position.set(
-              stComet.pos.x + backTan.x * distWake + waveA,
-              stComet.pos.y + backTan.y * distWake + waveB,
-              stComet.pos.z + backTan.z * distWake
+              stComet.pos.x + tmpBackTan.x * distWake + waveA,
+              stComet.pos.y + tmpBackTan.y * distWake + waveB,
+              stComet.pos.z + tmpBackTan.z * distWake
             );
             var wSc = 2.1 + Math.pow(tf, 0.85) * 3.1;
             tsItem.sprite.scale.set(wSc, wSc, 1);
@@ -4937,9 +7316,9 @@
             var jitX = Math.sin(simTime * 13 + tp * 1.9) * spread * 0.48;
             var jitY = Math.cos(simTime * 11 + tp * 2.3) * spread * 0.48;
             var jitZ = Math.sin(simTime * 10 + tp * 3.1) * spread * 0.48;
-            tPosArr[tp * 3] = stComet.pos.x + backTan.x * frac * 24.0 + jitX;
-            tPosArr[tp * 3 + 1] = stComet.pos.y + backTan.y * frac * 24.0 + jitY;
-            tPosArr[tp * 3 + 2] = stComet.pos.z + backTan.z * frac * 24.0 + jitZ;
+            tPosArr[tp * 3] = stComet.pos.x + tmpBackTan.x * frac * 24.0 + jitX;
+            tPosArr[tp * 3 + 1] = stComet.pos.y + tmpBackTan.y * frac * 24.0 + jitY;
+            tPosArr[tp * 3 + 2] = stComet.pos.z + tmpBackTan.z * frac * 24.0 + jitZ;
           }
           cometTailPoints.geometry.attributes.position.needsUpdate = true;
           cometTailPoints.material.opacity = 0.94 * sha;
@@ -4952,7 +7331,7 @@
           sfObj.sprite.visible = splitVis;
           if (splitVis) {
             var fu = Math.min(0.72, Math.max(0.32, su - sfObj.lag));
-            var fSt = evalCometState(fu);
+            var fSt = evalCometState(fu, cometStD);
             sfObj.sprite.position.copy(fSt.pos);
             sfObj.sprite.position.y += (sfi - 4) * 0.12;
             var fadeF = su > 0.70 ? Math.max(0, 1 - (su - 0.70) / 0.08) : Math.min(1, (su - 0.48) / 0.08);
@@ -4972,16 +7351,15 @@
           impactCoreFlash.scale.setScalar(2.0 + Math.min(1, expE / 0.22) * 16.0);
 
           // Layer 2: Rising turbulent mushroom fireball puffs
-          var puffCol = new THREE.Color();
-          if (expE < 0.22) puffCol.setHex(0xFFF3C4);
-          else if (expE < 0.52) puffCol.lerpColors(new THREE.Color(0xFFF3C4), new THREE.Color(0xFF7B1C), (expE - 0.22) / 0.30);
-          else if (expE < 0.80) puffCol.lerpColors(new THREE.Color(0xFF7B1C), new THREE.Color(0xB82A0A), (expE - 0.52) / 0.28);
-          else puffCol.lerpColors(new THREE.Color(0xB82A0A), new THREE.Color(0x3A160E), (expE - 0.80) / 0.20);
+          if (expE < 0.22) tmpPuffCol.copy(PUFF_C0);
+          else if (expE < 0.52) tmpPuffCol.lerpColors(PUFF_C0, PUFF_C1, (expE - 0.22) / 0.30);
+          else if (expE < 0.80) tmpPuffCol.lerpColors(PUFF_C1, PUFF_C2, (expE - 0.52) / 0.28);
+          else tmpPuffCol.lerpColors(PUFF_C2, PUFF_C3, (expE - 0.80) / 0.20);
 
           var puffOp = expE < 0.14 ? (expE / 0.14) : Math.max(0, 1 - (expE - 0.14) / 0.86);
           for (var fbi = 0; fbi < impactFireballs.length; fbi++) {
             var fbItem = impactFireballs[fbi];
-            fbItem.mat.color.copy(puffCol);
+            fbItem.mat.color.copy(tmpPuffCol);
             fbItem.mat.opacity = puffOp * 0.68 * sha;
             var zRise = 0.25 + Math.pow(expE, 0.72) * fbItem.zSpeed * 1.45;
             var rExpand = 1.0 + expE * fbItem.radSpread * 2.2;
@@ -5021,7 +7399,22 @@
       }
     }
 
-    // Project Slide 11 3D Pins (#s11-pin-a, #s11-pin-b)
+    // Project Slide 2 Earth 3D Pin (#s02-earth-pin)
+    if (!earthPinEl) {
+      earthPinEl = document.getElementById('s02-earth-pin');
+      earthPinTextEl = document.getElementById('s02-earth-pin-text');
+    }
+    if (earthPinEl) {
+      if (currentScene === 1 && currentStep === 0 && layerRig.earthAlpha > 0.55 && earthGroup && tmpEarthPinVec) {
+        tmpEarthPinVec.set(earthGroup.position.x, earthGroup.position.y + 1.05, earthGroup.position.z);
+        earthPinEl.classList.remove('is-below');
+        projectPin(earthPinEl, earthPinTextEl, tmpEarthPinVec, 'ЗЕМЛЯ · В 11,2 РАЗА МЕНЬШЕ', 0.48);
+      } else {
+        earthPinEl.classList.remove('is-visible', 'is-below');
+      }
+    }
+
+    // Project Slide 10 3D Pins (#s11-pin-a, #s11-pin-b)
     if (!pinAEl) {
       pinAEl = document.getElementById('s11-pin-a');
       pinATextEl = document.getElementById('s11-pin-a-text');
@@ -5029,13 +7422,14 @@
       pinBTextEl = document.getElementById('s11-pin-b-text');
     }
     if (pinAEl && pinBEl) {
-      var hidePins = (currentScene !== 10) || shieldMovie.active || !tmpProjVecB;
+      var shieldVideoOn = currentStep === 4 && Boolean(window.JupiterDeck3D && window.JupiterDeck3D.usesShieldVideo && window.JupiterDeck3D.usesShieldVideo());
+      var hidePins = (currentScene !== 9) || shieldMovie.active || shieldVideoOn || !tmpProjVecB;
       if (hidePins) {
         pinAEl.classList.remove('is-visible', 'is-below');
         pinBEl.classList.remove('is-visible', 'is-below');
       } else if (currentStep === 0 && layerRig.baryAlpha > 0.55) {
         pinAEl.classList.add('is-below');
-        projectPin(pinAEl, pinATextEl, new THREE.Vector3(BARY_PIVOT.x, BARY_PIVOT.y, BARY_PIVOT.z), '+ БАРИЦЕНТР · 1,07 R☉ ВНЕ СОЛНЦА', 0.48);
+        projectPin(pinAEl, pinATextEl, BARY_VEC, 'ЦЕНТР ВРАЩЕНИЯ · ВНЕ СОЛНЦА', 0.48);
         pinBEl.classList.remove('is-below');
         if (sunGroup) {
           tmpProjVecB.copy(sunGroup.position);
@@ -5063,8 +7457,8 @@
       } else if (currentStep === 3 && layerRig.heatAlpha > 0.55) {
         pinAEl.classList.remove('is-below');
         pinBEl.classList.remove('is-below');
-        projectPin(pinAEl, pinATextEl, new THREE.Vector3(-13.8, 2.2, 2.0), '1,0× ПОТОК ОТ СОЛНЦА →', 0.46);
-        projectPin(pinBEl, pinBTextEl, new THREE.Vector3(1.5, 11.2, 2.0), '1,67× ТЕПЛА ИЗ НЕДР ↑', 0.46);
+        projectPin(pinAEl, pinATextEl, HEAT_PIN_A, '1,0× ПОТОК ОТ СОЛНЦА →', 0.45);
+        projectPin(pinBEl, pinBTextEl, HEAT_PIN_B, '1,67× ТЕПЛА ИЗ НЕДР ↑', 0.45);
       } else if (currentStep === 4 && layerRig.sl9Alpha > 0.55 && shieldMovie.u >= 0.9) {
         pinAEl.classList.add('is-below');
         projectPin(pinAEl, pinATextEl, IMPACT_WORLD, 'ШРАМЫ УДАРА · ЮПИТЕР СПАС ЗЕМЛЮ', 0.46);
@@ -5081,14 +7475,18 @@
       calloutTextEl = document.getElementById('s06-callout-text');
     }
     if (calloutEl) {
-      if (currentScene === 5 && layerRig.cutawayOpen > 0.45 && cutawayProbeMesh && tmpProjVec) {
+      if (currentScene === 4 && layerRig.cutawayOpen > 0.45 && cutawayProbeMesh && tmpProjVec) {
         jupiterCutawayGroup.updateMatrixWorld(true);
         cutawayProbeMesh.getWorldPosition(tmpProjVec);
         tmpProjVec.project(camera);
         var cx = Math.min(window.innerWidth * 0.43, Math.max(120, (tmpProjVec.x * 0.5 + 0.5) * window.innerWidth));
         var cy = Math.min(window.innerHeight * 0.78, Math.max(145, (-tmpProjVec.y * 0.5 + 0.5) * window.innerHeight));
-        calloutEl.style.left = cx.toFixed(1) + 'px';
-        calloutEl.style.top = cy.toFixed(1) + 'px';
+        if (calloutEl._lastPx === undefined || Math.abs(cx - calloutEl._lastPx) > 0.1 || Math.abs(cy - calloutEl._lastPy) > 0.1) {
+          calloutEl._lastPx = cx;
+          calloutEl._lastPy = cy;
+          calloutEl.style.setProperty('--px', cx.toFixed(1) + 'px');
+          calloutEl.style.setProperty('--py', cy.toFixed(1) + 'px');
+        }
         if (calloutTextEl && calloutTextEl.textContent !== cutawayCalloutLabel) {
           calloutTextEl.textContent = cutawayCalloutLabel;
         }
@@ -5098,7 +7496,7 @@
       }
     }
 
-    renderer.render(scene, camera);
+    renderMain();
     rafId = requestAnimationFrame(renderFrame);
   }
 
@@ -5107,32 +7505,63 @@
       canvas = document.getElementById('world3d');
       if (!canvas || typeof THREE === 'undefined') return Promise.resolve(false);
 
-      renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer = new THREE.WebGLRenderer({
+        canvas: canvas,
+        antialias: cinemaMode,
+        powerPreference: 'high-performance',
+        stencil: false
+      });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(window.innerWidth, window.innerHeight, false);
       renderer.outputEncoding = THREE.sRGBEncoding;
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMapping = cinemaMode ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
       renderer.toneMappingExposure = 1.02;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.shadowMap.autoUpdate = false;
 
       scene = new THREE.Scene();
       scene.background = new THREE.Color(0x030408);
+      scene.fog = new THREE.FogExp2(0x04060C, 0.0042);
 
       camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.2, 1600);
 
-      var sunLight = new THREE.DirectionalLight(0xFFF3DE, 1.55);
-      sunLight.name = 'sunLight';
-      sunLight.position.set(14, 28, 12);
-      var rimLight = new THREE.DirectionalLight(0x529BFF, 0.36);
+      sunLightRef = new THREE.DirectionalLight(0xFFF1DC, 1.55);
+      sunLightRef.name = 'sunLight';
+      sunLightRef.position.set(14, 28, 12);
+      sunLightRef.castShadow = true;
+      sunLightRef.shadow.mapSize.set(2048, 2048);
+      sunLightRef.shadow.camera.left = -14;
+      sunLightRef.shadow.camera.right = 14;
+      sunLightRef.shadow.camera.top = 14;
+      sunLightRef.shadow.camera.bottom = -14;
+      sunLightRef.shadow.camera.near = 1;
+      sunLightRef.shadow.camera.far = 140;
+      sunLightRef.shadow.bias = -0.0006;
+      sunLightRef.shadow.normalBias = 0.02;
+
+      fillLight = new THREE.DirectionalLight(0x6F8FC8, 0.18);
+      fillLight.position.set(-24, -8, 20);
+
+      rimLight = new THREE.DirectionalLight(0x7FC4FF, 0.85);
       rimLight.position.set(-28, -10, -24);
-      var amb = new THREE.AmbientLight(0x28354D, 0.28);
-      scene.add(sunLight, rimLight, amb);
+
+      hemiLight = new THREE.HemisphereLight(0x2B3F66, 0x1A0F08, 0.30);
+
+      scene.add(
+        sunLightRef, sunLightRef.target,
+        fillLight, fillLight.target,
+        rimLight, rimLight.target,
+        hemiLight
+      );
 
       var fontWait = (document.fonts && document.fonts.ready)
         ? document.fonts.ready.then(function () {
           if (!document.fonts.load) return null;
           return Promise.all([
             document.fonts.load('500 200px Manrope').catch(function () {}),
-            document.fonts.load('600 200px Manrope').catch(function () {})
+            document.fonts.load('600 200px Manrope').catch(function () {}),
+            document.fonts.load('400 200px "Russo One"').catch(function () {})
           ]);
         })
         : Promise.resolve();
@@ -5146,76 +7575,182 @@
         buildMoonsSwarm();
         buildGalileanMoons();
         buildMissionsAndSL9();
-        buildSolarIntro();
-        if (cinemaMode) initCinemaPost(window.innerWidth, window.innerHeight);
+        if (cinemaMode || offlineRenderMode || urlSearch.indexOf('realtime=1') !== -1) {
+          ensureSolarIntroBuilt();
+        }
+        buildMassScale();
 
-        window.addEventListener('resize', resize);
-        window.addEventListener('mousemove', function (e) {
-          mouseNx = (e.clientX / window.innerWidth - 0.5) * 2;
-          mouseNy = -(e.clientY / window.innerHeight - 0.5) * 2;
-        });
+        disableFogOnSubtree(massScaleGroup);
+        disableFogOnSubtree(sunGroup);
+        if (titleMat) titleMat.fog = false;
+
+        initQualityController();
+        applyRenderSize();
+
+        if (cinemaMode) {
+          initCinemaPost(window.innerWidth, window.innerHeight);
+        } else {
+          initPost();
+        }
+
+        warmUpGpu();
+
+        onResizeHandler = function () { pendingResize = true; };
+        onPointerMoveHandler = function (e) {
+          if (e.pointerType && e.pointerType !== 'mouse') return;
+          var w = window.innerWidth || 1;
+          var h = window.innerHeight || 1;
+          mouseNx = (e.clientX / w - 0.5) * 2;
+          mouseNy = -(e.clientY / h - 0.5) * 2;
+        };
+        onPointerResetHandler = function () {
+          mouseNx = 0;
+          mouseNy = 0;
+        };
+        onContextLostHandler = function (e) {
+          e.preventDefault();
+          contextLost = true;
+        };
+        onContextRestoredHandler = function () {
+          contextLost = false;
+          if (!cinemaMode) rebuildPost();
+          pendingResize = true;
+        };
+        onVisibilityChangeHandler = function () {
+          if (document.hidden) {
+            if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+          } else if (ready && !renderPaused && !offlineRenderMode && rafId === null) {
+            lastTs = 0;
+            rafId = requestAnimationFrame(renderFrame);
+          }
+        };
+
+        window.addEventListener('resize', onResizeHandler);
+        document.addEventListener('fullscreenchange', onResizeHandler);
+        window.addEventListener('pointermove', onPointerMoveHandler);
+        window.addEventListener('blur', onPointerResetHandler);
+        document.addEventListener('mouseleave', onPointerResetHandler);
+        document.addEventListener('visibilitychange', onVisibilityChangeHandler);
+        canvas.addEventListener('webglcontextlost', onContextLostHandler);
+        canvas.addEventListener('webglcontextrestored', onContextRestoredHandler);
 
         ready = true;
         flyTo(0, 0, true);
-        if (!offlineRenderMode) renderFrame(performance.now());
+        if (!offlineRenderMode && !renderPaused) renderFrame(performance.now());
         return true;
       });
     },
     isReady: function () { return ready; },
-    setRenderPaused: function (p) { renderPaused = Boolean(p); },
+    isRenderPaused: function () { return renderPaused; },
+    setRenderPaused: function (p) {
+      var next = Boolean(p);
+      renderPaused = next;
+      if (next) {
+        if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+      } else if (ready && !offlineRenderMode && !document.hidden && rafId === null) {
+        lastTs = 0;
+        rafId = requestAnimationFrame(renderFrame);
+      }
+    },
+    warmUpAllScenes: function (onProgress) {
+      if (!ready) return Promise.resolve({ medianMs: 0, tier: qualityState ? qualityState.tier : 1, tierName: '' });
+      var shots = [
+        [0, 0], [1, 0], [1, 1], [2, 0], [3, 0], [4, 2], [5, 0], [6, 0],
+        [7, 0], [8, 2], [9, 0], [9, 1], [9, 2], [9, 3], [10, 0], [11, 0]
+      ];
+      var frameMs = [];
+      var idx = 0;
+      var prevPaused = renderPaused;
+      renderPaused = true;
+      if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+
+      return new Promise(function (resolve) {
+        function stepNext() {
+          if (idx >= shots.length) {
+            var tail = frameMs.slice(-8).sort(function (a, b) { return a - b; });
+            var medianMs = tail.length ? tail[Math.floor(tail.length / 2)] : 0;
+            if (qualityState && qualityState.auto && medianMs > 24 && qualityState.tier < QUALITY_TIERS.length - 1) {
+              applyQualityTier(qualityState.tier + 1);
+              flyTo(0, 0, true);
+              camSm.init = false;
+              renderMain();
+            } else {
+              flyTo(0, 0, true);
+              camSm.init = false;
+              renderMain();
+            }
+            renderPaused = prevPaused;
+            resolve({
+              medianMs: Number(medianMs.toFixed(1)),
+              tier: qualityState ? qualityState.tier : 1,
+              tierName: qualityState ? QUALITY_TIERS[qualityState.tier].name : 'Высокое'
+            });
+            return;
+          }
+          var pair = shots[idx];
+          var t0 = performance.now();
+          flyTo(pair[0], pair[1], true);
+          camSm.init = false;
+          renderMain();
+          var dtMs = performance.now() - t0;
+          frameMs.push(dtMs);
+          idx++;
+          if (typeof onProgress === 'function') {
+            try { onProgress(idx, shots.length); } catch (e) {}
+          }
+          if (typeof requestAnimationFrame === 'function') requestAnimationFrame(stepNext);
+          else setTimeout(stepNext, 0);
+        }
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(stepNext);
+        else setTimeout(stepNext, 0);
+      });
+    },
     renderIntroFrame: function (tSec, dtVal) {
       if (!ready) return;
+      ensureSolarIntroBuilt();
       var tClamped = Math.max(0, Math.min(INTRO_DURATION, tSec));
       var d = dtVal || (1.0 / 60.0);
       simTime = tClamped;
       introRig.t = tClamped;
       introState = tClamped === 0 ? 'standby' : 'playing';
-      if (!introOverlayEl) {
-        introOverlayEl = document.getElementById('intro-overlay');
-        introTitleEl = document.getElementById('intro-planet-title');
-        introHintEl = document.getElementById('intro-start-hint');
-        introFlashEl = document.getElementById('intro-flash');
-      }
+      cacheIntroDom();
       if (introOverlayEl) introOverlayEl.classList.add('is-visible');
       if (introHintEl) introHintEl.classList.add('is-gone');
       var iv = document.getElementById('intro-video');
       if (iv) iv.classList.remove('is-active');
       document.body.classList.add('is-intro-active');
       if (cinemaMode && cinemaPost) renderCinemaFrame(tClamped, d);
-      else { applyIntroAtTime(tClamped, d); renderer.render(scene, camera); }
+      else { applyIntroAtTime(tClamped, d); renderMain(); }
     },
     startIntroStandby: function () {
       if (!ready) return;
+      ensureSolarIntroBuilt();
       if (introTween) { introTween.kill(); introTween = null; }
       renderPaused = false;
       introState = 'standby';
       introRig.t = 0;
-      if (!introOverlayEl) {
-        introOverlayEl = document.getElementById('intro-overlay');
-        introTitleEl = document.getElementById('intro-planet-title');
-        introHintEl = document.getElementById('intro-start-hint');
-        introFlashEl = document.getElementById('intro-flash');
-      }
+      cacheIntroDom();
       var iv = document.getElementById('intro-video');
       if (iv) { try { iv.pause(); } catch (e) {} iv.classList.remove('is-active'); }
       if (introOverlayEl) introOverlayEl.classList.add('is-visible');
       if (introHintEl) introHintEl.classList.remove('is-gone');
       if (introTitleEl) introTitleEl.style.opacity = '0';
+      if (introCardEl) introCardEl.style.opacity = '0';
       if (introFlashEl) introFlashEl.style.opacity = '0';
       document.body.classList.add('is-intro-active');
       if (cinemaMode && cinemaPost) renderCinemaFrame(0, 0.016);
-      else { applyIntroAtTime(0, 0.016); renderer.render(scene, camera); }
+      else { applyIntroAtTime(0, 0.016); renderMain(); }
+      if (!offlineRenderMode && !document.hidden && rafId === null) {
+        lastTs = 0;
+        rafId = requestAnimationFrame(renderFrame);
+      }
     },
     playIntro: function (onComplete) {
       if (!ready) { if (onComplete) onComplete(); return; }
+      ensureSolarIntroBuilt();
       if (introTween) { introTween.kill(); introTween = null; }
       renderPaused = false;
-      if (!introOverlayEl) {
-        introOverlayEl = document.getElementById('intro-overlay');
-        introTitleEl = document.getElementById('intro-planet-title');
-        introHintEl = document.getElementById('intro-start-hint');
-        introFlashEl = document.getElementById('intro-flash');
-      }
+      cacheIntroDom();
       var iv = document.getElementById('intro-video');
       if (iv) { try { iv.pause(); } catch (e) {} iv.classList.remove('is-active'); }
       introOnDone = onComplete || null;
@@ -5224,6 +7759,10 @@
       if (introOverlayEl) introOverlayEl.classList.add('is-visible');
       if (introHintEl) introHintEl.classList.add('is-gone');
       document.body.classList.add('is-intro-active');
+      if (!offlineRenderMode && !document.hidden && rafId === null) {
+        lastTs = 0;
+        rafId = requestAnimationFrame(renderFrame);
+      }
       if (typeof gsap === 'undefined') {
         finishIntroPlayback();
         return;
@@ -5238,46 +7777,52 @@
     skipIntro: function () {
       if (!ready) return;
       introOnDone = null;
+      camSm.init = false;
       finishIntroPlayback();
-      renderer.setRenderTarget(null);
-      renderer.render(scene, camera);
+      renderMain();
     },
     previewIntroAt: function (sec) {
       if (!ready) return;
+      ensureSolarIntroBuilt();
       if (introTween) { introTween.kill(); introTween = null; }
       renderPaused = false;
       introOnDone = null;
+      camSm.init = false;
       var iv = document.getElementById('intro-video');
       if (iv) { try { iv.pause(); } catch (e) {} iv.classList.remove('is-active'); }
       var tVal = Math.max(0, Math.min(INTRO_DURATION, sec));
       introRig.t = tVal;
       if (tVal >= INTRO_DURATION) {
         finishIntroPlayback();
-        renderer.setRenderTarget(null);
-        renderer.render(scene, camera);
+        renderMain();
         return;
       }
       introState = tVal === 0 ? 'standby' : 'playing';
-      if (!introOverlayEl) {
-        introOverlayEl = document.getElementById('intro-overlay');
-        introTitleEl = document.getElementById('intro-planet-title');
-        introHintEl = document.getElementById('intro-start-hint');
-        introFlashEl = document.getElementById('intro-flash');
-      }
+      cacheIntroDom();
       if (introOverlayEl) introOverlayEl.classList.add('is-visible');
       if (introHintEl) introHintEl.classList.toggle('is-gone', introState !== 'standby');
       document.body.classList.add('is-intro-active');
       if (cinemaMode && cinemaPost) renderCinemaFrame(tVal, 1.0 / 60.0);
-      else { applyIntroAtTime(tVal, 0.016); renderer.render(scene, camera); }
+      else { applyIntroAtTime(tVal, 0.016); renderMain(); }
     },
     getIntroState: function () { return introState; },
     flyTo: function (sIdx, stIdx) { flyTo(sIdx, stIdx, false); },
     snapTo: function (sIdx, stIdx) {
+      camSm.init = false;
       flyTo(sIdx, stIdx, true);
-      if (ready) renderer.render(scene, camera);
+      if (ready) renderMain();
     },
     setCutawayDepth: function (norm, layerIdx, shortLabel) {
-      var targetR = 9.95 - norm * 8.6;
+      var targetR;
+      if (norm <= 0.25) {
+        targetR = 9.85 - (norm / 0.25) * 0.50;
+      } else if (norm <= 0.65) {
+        targetR = 9.35 - ((norm - 0.25) / 0.40) * 3.65;
+      } else if (norm <= 0.85) {
+        targetR = 5.70 - ((norm - 0.65) / 0.20) * 3.20;
+      } else {
+        targetR = 2.50 - ((norm - 0.85) / 0.15) * 1.15;
+      }
       if (typeof layerIdx === 'number') cutawayProbeLayerIdx = layerIdx;
       else cutawayProbeLayerIdx = norm < 0.14 ? 0 : (norm < 0.34 ? 1 : (norm < 0.52 ? 2 : (norm < 0.75 ? 3 : 4)));
       if (shortLabel) cutawayCalloutLabel = shortLabel;
@@ -5300,10 +7845,10 @@
     setGrsYear: function (yr) { grsYearVal = yr; },
     setPoleMode: function (mode, instant) {
       var nextMode = (mode === 'south') ? 'south' : 'north';
-      if (!instant && nextMode === poleMode && currentScene === 10 && currentStep === 2) return;
+      if (!instant && nextMode === poleMode && currentScene === 9 && currentStep === 2) return;
       poleMode = nextMode;
-      if (currentScene === 10 && currentStep === 2) {
-        var tgt = getShotTarget(10, 2);
+      if (currentScene === 9 && currentStep === 2) {
+        var tgt = getShotTarget(9, 2);
         if (!instant && typeof gsap !== 'undefined') {
           gsap.killTweensOf(camRig);
           startCurvedFlight(tgt, {
@@ -5321,8 +7866,9 @@
           }
           camFlight.active = false;
           camBankRoll = 0;
+          camSm.init = false;
           Object.keys(tgt).forEach(function (k) { camRig[k] = tgt[k]; });
-          if (ready) renderer.render(scene, camera);
+          if (ready) renderMain();
         }
       }
     },
@@ -5335,9 +7881,34 @@
       };
     },
     replayCometShield: function () {
-      if (currentScene === 10 && currentStep === 4) {
+      if (currentScene === 9 && currentStep === 4) {
         startCometShieldMovie();
       }
+    },
+    replayMassScale: function () {
+      if (currentScene === 1 && currentStep === 1) {
+        startMassScaleMovie(false, true);
+      }
+    },
+    setMassScaleTime: function (sec) {
+      stopMassScaleMovie();
+      scaleFromPan = false;
+      scaleMovie.t = Math.max(0, Math.min(SCALE_DURATION, sec));
+    },
+    getMassScaleState: function () {
+      return {
+        jupVisible: Boolean(jupiterGroup && jupiterGroup.visible),
+        jupScale: jupiterGroup ? Number(jupiterGroup.scale.x.toFixed(4)) : 0,
+        jupPos: jupiterGroup ? [
+          Number(jupiterGroup.position.x.toFixed(3)),
+          Number(jupiterGroup.position.y.toFixed(3)),
+          Number(jupiterGroup.position.z.toFixed(3))
+        ] : [0, 0, 0],
+        scaleAlpha: Number(layerRig.scaleAlpha.toFixed(4)),
+        scaleT: Number(scaleMovie.t.toFixed(3)),
+        beamAngle: scaleBeamGroup ? Number(scaleBeamGroup.rotation.z.toFixed(4)) : 0,
+        planetRadii: scalePlanets.map(function (p) { return { r: Number(p.r.toFixed(4)) }; })
+      };
     },
     previewCometAt: function (u) {
       if (shieldTween) {
@@ -5350,6 +7921,7 @@
       }
       camFlight.active = false;
       camBankRoll = 0;
+      camSm.init = false;
       camRig.thermalInt = 0;
       camRig.sunX = 22; camRig.sunY = 14; camRig.sunZ = 24; camRig.sunInt = 1.55;
       layerRig.heatAlpha = 0;
@@ -5357,7 +7929,7 @@
       var cu = Math.max(0, Math.min(1, u));
       shieldMovie.u = cu;
       if (cu >= 0.999) {
-        var endTgt = getShotTarget(10, 4);
+        var endTgt = getShotTarget(9, 4);
         Object.keys(endTgt).forEach(function (k) { camRig[k] = endTgt[k]; });
       }
       if (cu < 0.36) {
@@ -5375,13 +7947,119 @@
     setGalileanSpeed: function (sp) { galileanSpeedMult = sp; },
     setBrightBoost: function (on) {
       highContrastMode = on;
-      if (renderer) renderer.toneMappingExposure = on ? 1.18 : 1.02;
+      var exp = on ? 1.16 : 1.02;
+      if (renderer) renderer.toneMappingExposure = exp;
+      if (post && post.compMat) post.compMat.uniforms.uExposure.value = exp;
+    },
+    cycleQuality: function () {
+      if (!qualityState) return 'Авто';
+      if (qualityState.auto) {
+        qualityState.auto = false;
+        applyQualityTier(0, 1.0);
+        try { window.localStorage.setItem('jupiter.quality', '0'); } catch (e) {}
+      } else if (qualityState.tier < QUALITY_TIERS.length - 1) {
+        var nextT = qualityState.tier + 1;
+        applyQualityTier(nextT, QUALITY_TIERS[nextT].maxScale);
+        try { window.localStorage.setItem('jupiter.quality', String(nextT)); } catch (e) {}
+      } else {
+        qualityState.auto = true;
+        qualityState.highWindows = 0;
+        qualityState.failedCeiling = 1.0;
+        try { window.localStorage.removeItem('jupiter.quality'); } catch (e) {}
+        var autoInit = computeInitialQuality(this.getGpuInfo());
+        applyQualityTier(autoInit.tier, autoInit.scale);
+      }
+      return qualityState.auto ? ('Авто (' + QUALITY_TIERS[qualityState.tier].name + ')') : QUALITY_TIERS[qualityState.tier].name;
+    },
+    getQualityInfo: function () {
+      if (!qualityState) return null;
+      var t = QUALITY_TIERS[qualityState.tier];
+      return {
+        auto: qualityState.auto,
+        tier: qualityState.tier,
+        tierName: t.name,
+        scale: Number(qualityState.scale.toFixed(2)),
+        pixelRatio: Number(qualityState.pixelRatio.toFixed(2)),
+        fps: qualityState.fps,
+        msaa: post ? post.msaa : 0,
+        bloomLevels: post ? post.levels : 0,
+        halfFloat: post ? post.isHalfFloat : false
+      };
     },
     getGpuInfo: function () {
       if (!renderer) return 'no-webgl';
       var gl = renderer.getContext();
       var ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
       return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'WebGL OK';
+    },
+    destroy: function () {
+      ready = false;
+      if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+      if (introTween) { introTween.kill(); introTween = null; }
+      if (shieldTween) { shieldTween.kill(); shieldTween = null; }
+      if (scaleTween) { scaleTween.kill(); scaleTween = null; }
+      if (typeof gsap !== 'undefined') {
+        gsap.killTweensOf(camFlight);
+        gsap.killTweensOf(camRig);
+        gsap.killTweensOf(layerRig);
+        gsap.killTweensOf(moonBlend);
+      }
+      if (onResizeHandler) {
+        window.removeEventListener('resize', onResizeHandler);
+        document.removeEventListener('fullscreenchange', onResizeHandler);
+      }
+      if (onPointerMoveHandler) window.removeEventListener('pointermove', onPointerMoveHandler);
+      if (onPointerResetHandler) {
+        window.removeEventListener('blur', onPointerResetHandler);
+        document.removeEventListener('mouseleave', onPointerResetHandler);
+      }
+      if (onVisibilityChangeHandler) document.removeEventListener('visibilitychange', onVisibilityChangeHandler);
+      if (canvas && onContextLostHandler) canvas.removeEventListener('webglcontextlost', onContextLostHandler);
+      if (canvas && onContextRestoredHandler) canvas.removeEventListener('webglcontextrestored', onContextRestoredHandler);
+
+      var disposeTex = function (tx) { if (tx && tx.dispose) tx.dispose(); };
+      var disposeMat = function (m) {
+        if (!m) return;
+        disposeTex(m.map); disposeTex(m.bumpMap); disposeTex(m.alphaMap); disposeTex(m.emissiveMap);
+        if (m.uniforms) {
+          Object.keys(m.uniforms).forEach(function (uk) {
+            var val = m.uniforms[uk] && m.uniforms[uk].value;
+            if (val && val.isTexture) disposeTex(val);
+          });
+        }
+        if (m.dispose) m.dispose();
+      };
+      if (scene) {
+        scene.traverse(function (obj) {
+          if (obj.geometry && obj.geometry.dispose) obj.geometry.dispose();
+          if (Array.isArray(obj.material)) obj.material.forEach(disposeMat);
+          else if (obj.material) disposeMat(obj.material);
+        });
+      }
+      Object.keys(texCache).forEach(function (k) { disposeTex(texCache[k]); });
+      Object.keys(introTexMap).forEach(function (k) { disposeTex(introTexMap[k]); });
+      Object.keys(glowTexCache).forEach(function (k) { disposeTex(glowTexCache[k]); });
+      disposeTex(introSaturnRingTex);
+      disposeTex(introUranusRingTex);
+      disposeTex(introNeptuneRingTex);
+      disposeTex(introEmptyNightTex);
+
+      disposePost();
+      if (cinemaPost) {
+        ['rtScene', 'rtAccumA', 'rtAccumB', 'rtBright', 'rtBlurH1', 'rtBlurV1', 'rtBlurH2', 'rtBlurV2', 'rtAnam1', 'rtAnam2'].forEach(function (rk) {
+          if (cinemaPost[rk] && cinemaPost[rk].dispose) cinemaPost[rk].dispose();
+        });
+        ['accumMat', 'brightMat', 'blurMat', 'anamMat', 'compMat'].forEach(function (mk) {
+          if (cinemaPost[mk] && cinemaPost[mk].dispose) cinemaPost[mk].dispose();
+        });
+        if (cinemaPost.quadMesh && cinemaPost.quadMesh.geometry) cinemaPost.quadMesh.geometry.dispose();
+        cinemaPost = null;
+      }
+      if (renderer) {
+        renderer.dispose();
+        renderer = null;
+      }
+      document.body.classList.remove('has-post-fx');
     }
   };
 })();
